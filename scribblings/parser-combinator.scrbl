@@ -121,7 +121,7 @@ A grammar can also be parsed in two stages, with a
 (define-parser SUM
   (with-lexer sum-lexer
     (pmap (lambda (ns) (apply + ns))
-          (sep-by+ (tok 'integer) (tok 'plus)))))
+          (sep+ (tok 'integer) (tok 'plus)))))
 ]
 
 @examples[#:eval quick-eval #:label #f

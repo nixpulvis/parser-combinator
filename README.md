@@ -44,7 +44,7 @@ well.
 (define-parser SUM
   (with-lexer sum-lexer
     (pmap (lambda (ns) (apply + ns))
-          (sep-by+ (tok 'integer) (tok 'plus)))))
+          (sep+ (tok 'integer) (tok 'plus)))))
 
 (parse SUM "1 + 2 + 3")
 ;=> 6

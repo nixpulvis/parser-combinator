@@ -19,8 +19,8 @@
          unwrap
          preceded
          terminated
-         sep-by*
-         sep-by+)
+         sep*
+         sep+)
 
 ; ----------------------------------------
 ; ----- Context Free Grammar Library -----
@@ -41,7 +41,7 @@
 ; - `unwrap` produces the Value of its middle parser
 ; - `preceded` and `terminated` produce the Value of the parser they
 ;   don't skip
-; - `sep-by*` and `sep-by+` produce the list of their parser's Values,
+; - `sep*` and `sep+` produce the list of their parser's Values,
 ;   without the separators'
 
 ; What the library itself knows about a parser: its Run, which the
@@ -1218,13 +1218,13 @@
 ; Parser Parser -> Parser
 ; Matches one or more `p`s with a `sep` between each, producing the
 ; list of the `p`s' Values.
-(define (sep-by+ p sep)
-  (check-parsers 'sep-by+ p sep)
+(define (sep+ p sep)
+  (check-parsers 'sep+ p sep)
   (pmap cons p (star (preceded sep p))))
 
 ; Parser Parser -> Parser
-; Matches zero or more `p`s with a `sep` between each, as `sep-by+`
+; Matches zero or more `p`s with a `sep` between each, as `sep+`
 ; does, or else nothing, producing '().
-(define (sep-by* p sep)
-  (check-parsers 'sep-by* p sep)
-  (opt (sep-by+ p sep)))
+(define (sep* p sep)
+  (check-parsers 'sep* p sep)
+  (opt (sep+ p sep)))

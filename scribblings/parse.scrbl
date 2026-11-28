@@ -81,7 +81,7 @@ A @Value is whatever a @Parser produces when it matches. The parsers in
  @item{@racket[unwrap] produces the @Value of its middle parser}
  @item{@racket[preceded] and @racket[terminated] produce the @Value of
  the parser they don't skip}
- @item{@racket[sep-by*] and @racket[sep-by+] produce the list of their
+ @item{@racket[sep*] and @racket[sep+] produce the list of their
  parser's @|Value|s, without the separators'}
 ]
 The functions given to @racket[pmap] are where a grammar builds the data
@@ -414,35 +414,35 @@ PARENS
 (parse (terminated (rx #px"\\d+") (lit "%")) "42%")
 ]}
 
-@defproc[(sep-by* [p #,Parser] [sep #,Parser]) #,Parser]{
+@defproc[(sep* [p #,Parser] [sep #,Parser]) #,Parser]{
  produces a @Parser that matches @racket[p] zero or more times, with a
  @racket[sep] between each match. The @Value is the list of the
  @|Value|s of @racket[p]'s matches, in order, without @racket[sep]'s. It
- is the same as @racket[(opt (sep-by+ p sep))], so unlike
- @racket[sep-by+], it matches the empty string, producing @racket['()].
+ is the same as @racket[(opt (sep+ p sep))], so unlike
+ @racket[sep+], it matches the empty string, producing @racket['()].
 
 @examples[#:eval parse-eval
 (define DIGITS (rx #px"\\d+"))
-(parse (sep-by* DIGITS (lit ",")) "1,22,333")
-(parse (sep-by* DIGITS (lit ",")) "")
-(eval:error (parse (sep-by+ DIGITS (lit ",")) ""))
+(parse (sep* DIGITS (lit ",")) "1,22,333")
+(parse (sep* DIGITS (lit ",")) "")
+(eval:error (parse (sep+ DIGITS (lit ",")) ""))
 ]
 
  A @racket[sep] is only matched along with the @racket[p] after it, so
  a trailing @racket[sep] is left unconsumed.
 
 @examples[#:eval parse-eval
-((sep-by* DIGITS (lit ",")) "1,22,")
+((sep* DIGITS (lit ",")) "1,22,")
 ]}
 
-@defproc[(sep-by+ [p #,Parser] [sep #,Parser]) #,Parser]{
+@defproc[(sep+ [p #,Parser] [sep #,Parser]) #,Parser]{
  produces a @Parser that matches @racket[p] one or more times, with a
- @racket[sep] between each match, as @racket[sep-by*] does. It is the
+ @racket[sep] between each match, as @racket[sep*] does. It is the
  same as @racket[(pmap cons p (star (preceded sep p)))].
 
 @examples[#:eval parse-eval
-(parse (sep-by+ DIGITS (lit ",")) "1,22")
-(parse (sep-by+ DIGITS (lit ",")) "1")
+(parse (sep+ DIGITS (lit ",")) "1,22")
+(parse (sep+ DIGITS (lit ",")) "1")
 ]}
 
 @; -----------------------------------------------------------------------------

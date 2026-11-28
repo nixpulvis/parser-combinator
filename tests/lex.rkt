@@ -160,7 +160,7 @@
            (λ () (parse (seq SETTING (lit ";")) "a=[1] ;")))
 ; Where the grammar around it fails at that whitespace, the error says
 ; what's there, though the lexer would skip it to say what follows.
-(define LIST (with-lexer json-lexer (sep-by+ JSON-VALUE (tok 'value-separator))))
+(define LIST (with-lexer json-lexer (sep+ JSON-VALUE (tok 'value-separator))))
 (check-exn #rx"^parse: unexpected text \" ;\" at line 1, column 7\n"
            (λ () (parse (seq (lit "a=") LIST (lit ";")) "a=1, 2 ;")))
 ; That goes for whitespace before the end of the text too, so a grammar

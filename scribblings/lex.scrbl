@@ -58,7 +58,7 @@ A @Lexer is made by @racket[lexer]. It is a function: applied to a
   (lexer #:skip " "
          ['num (pmap string->number (rx #px"\\d+"))]
          ['plus (lit "+")]))
-(define SUM (sep-by+ (tok 'num) (tok 'plus)))
+(define SUM (sep+ (tok 'num) (tok 'plus)))
 (parse SUM (sum-lexer "1 + 2 +3"))
 (eval:error (parse SUM (sum-lexer "1 + + 2")))
 ]

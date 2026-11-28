@@ -81,7 +81,7 @@
 ; Parser
 (define-parser JSON-ARRAY
   (unwrap (tok 'begin-array)
-          (sep-by* JSON-VALUE (tok 'value-separator))
+          (sep* JSON-VALUE (tok 'value-separator))
           (tok 'end-array)))
 
 ; Parser
@@ -90,7 +90,7 @@
           (for/hasheq ([pair (in-list pairs)])
             (values (car pair) (cdr pair))))
         (tok 'begin-object)
-        (sep-by* JSON-PAIR (tok 'value-separator))
+        (sep* JSON-PAIR (tok 'value-separator))
         (tok 'end-object)))
 
 ; Parser
