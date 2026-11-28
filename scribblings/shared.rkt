@@ -3,14 +3,32 @@
 ; Helpers shared by the parser-combinator documentation.
 
 (require scribble/example
+         (only-in scribble/core toc-target2-element target-element)
+         (only-in scribble/manual deftech racketidfont)
+         (only-in scribble/manual-def id-to-target-maker)
          (only-in racket/sandbox call-in-sandbox-context))
 
 (provide (all-from-out scribble/example)
+         deftype
          parse-eval
          positions-eval
          quick-eval
          json-eval
          lex-eval)
+
+; String [#:also (listof Identifier)] -> Content
+; defines the term `name`, as deftech does, and lists it in the page's
+; contents under its section, in the font a function's definition is listed
+; in. It's also where the bindings `ids` link to, for a definition made with
+; #:link-target? #f, which leaves that definition out of the page's contents
+; so that only the term is listed.
+(define (deftype name #:also [ids '()])
+  (cons (toc-target2-element #f (list (deftech name)) (list 'type name)
+                             (racketidfont name))
+        (for/list ([id (in-list ids)])
+          ((id-to-target-maker id #t)
+           '()
+           (lambda (tag) (target-element #f '() tag))))))
 
 ; Example lines, including the "> " prompt, fit in this many columns, so
 ; that they fit on a phone screen. Example sources are wrapped to match.

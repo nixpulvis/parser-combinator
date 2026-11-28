@@ -11,15 +11,14 @@
 
 This package provides a small library of @emph{parser combinators}: functions
 that consume parsers and produce new parsers. A grammar is written as a
-collection of plain definitions, one per non-terminal, each a parser built
-from smaller ones.
+collection of plain definitions, one per non-terminal, each a parser built from
+smaller ones.
 
 The package comes with three libraries:
 @itemlist[
  @item{@racketmodname[parser-combinator/parse], combinators for building
  parsers}
- @item{@racketmodname[parser-combinator/lex], lexers, for grammars over
- tokens}
+ @item{@racketmodname[parser-combinator/lex], lexers, for grammars over tokens}
  @item{@racketmodname[parser-combinator/json], a JSON parser}
 ]
 
@@ -28,16 +27,15 @@ The package comes with three libraries:
 @; -----------------------------------------------------------------------------
 @section[#:tag "quick"]{Quick Start}
 
-A @tech{Parser} turns a string into a @tech{Value}. The functions given
- to @racket[pmap] decide what that @tech{Value} is, so a grammar can
- compute the data the program needs while it parses.
+A @tech{Parser} turns a string into a @tech{Value}. The functions given to
+@racket[pmap] decide what that @tech{Value} is, so a grammar can compute the
+data the program needs while it parses.
 
-Take integers such as @racket["0"], @racket["-7"], and @racket["140"].
- An integer is an optional minus sign followed by either a lone zero or
- a non-zero digit and any number of further digits. @racket[ZERO] and
- @racket[NONZERO] use @racket[pmap] to apply
- @racket[string->number] to the text they match, so the digit parsers
- produce each digit's value instead of its text:
+Take integers such as @racket["0"], @racket["-7"], and @racket["140"]. An
+integer is an optional minus sign followed by either a lone zero or a non-zero
+digit and any number of further digits. @racket[ZERO] and @racket[NONZERO] use
+@racket[pmap] to apply @racket[string->number] to the text they match, so the
+digit parsers produce each digit's value instead of its text:
 
 @examples[#:eval quick-eval #:label #f #:no-result
 (require parser-combinator/parse)
@@ -59,8 +57,8 @@ Take integers such as @racket["0"], @racket["-7"], and @racket["140"].
 ]
 
 A natural number other than zero starts with a non-zero digit, and
- @racket[foldl] adds the digits after it from left to right. A missing
- sign is @racket['()], and a minus sign negates the number:
+@racket[foldl] adds the digits after it from left to right. A missing sign is
+@racket['()], and a minus sign negates the number:
 
 @examples[#:eval quick-eval #:label #f #:no-result
 (code:comment "Natural Natural -> Natural")
@@ -98,12 +96,11 @@ Input that is not in the grammar is an error:
 (eval:error (parse INTEGER "007"))
 ]
 
-A grammar can also be parsed in two stages, with a
- @seclink["lex"]{lexer} that first splits the text into tokens. A
- lexer's rules are parsers too, so @racket[INTEGER] can be one. This
- lexer skips the spaces between tokens, so the grammar over them never
- mentions them, and @racket[with-lexer] puts the two together into
- @racket[SUM], a parser of text like any other:
+A grammar can also be parsed in two stages, with a @seclink["lex"]{lexer} that
+first splits the text into tokens. A lexer's rules are parsers too, so
+@racket[INTEGER] can be one. This lexer skips the spaces between tokens, so the
+grammar over them never mentions them, and @racket[with-lexer] puts the two
+together into @racket[SUM], a parser of text like any other:
 
 @examples[#:eval quick-eval #:label #f #:no-result
 (require parser-combinator/lex)
@@ -129,8 +126,8 @@ A grammar can also be parsed in two stages, with a
 (eval:error (parse SUM "1 + + 2"))
 ]
 
-The source of @racketmodname[parser-combinator/json] builds its data the
- same way, for a larger grammar.
+The source of @racketmodname[parser-combinator/json] builds its data the same
+way, for a larger grammar.
 
 @include-section["parse.scrbl"]
 @include-section["lex.scrbl"]

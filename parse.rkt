@@ -38,9 +38,8 @@
 ;   fails, '() unless it's given one
 ; - `star` and `plus` produce the list of their parser's Values
 ; - `where` produces its parser's Value, when its condition is met
-; - `unwrap` produces the Value of its middle parser
-; - `preceded` and `terminated` produce the Value of the parser they
-;   don't skip
+; - `unwrap`, `preceded`, and `terminated` produce the Value of the
+;   parser they don't skip
 ; - `sep*` and `sep+` produce the list of their parser's Values,
 ;   without the separators'
 
