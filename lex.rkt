@@ -1,12 +1,8 @@
 #lang racket/base
 (require (only-in "parse.rkt" [skip skip-chars])
-         (only-in (submod "parse.rkt" private)
-                  [parser parser-with-start] token struct:token token? token-kind token-value
-                  token-start token-end source-text source-match source-scanner source-reach
-                  source-explaining set-source-explaining! make-source no-lexer reach!
-                  kept-value kept-start kept-end keep-inner! end-inner! peek! peek-id! run parser?
-                  parser-run matched matched-end start start-of start-chars kind-id kind-name fail!
-                  end-kind raise-unexpected))
+         "private/source.rkt"
+         "private/parser.rkt"
+         "private/error.rkt")
 
 (provide lexer
          (rename-out [scanning-lexer? lexer?])
@@ -32,7 +28,13 @@
 ; String like a function, to make a Source of it with its Scanner, for
 ; `parse` and the grammar's `tok`s. To a program, the Source is an Input.
 
-; A Token is a (token Symbol Any Natural Natural), from parse.rkt.
+; A Token is a (token Symbol Any Natural Natural)
+; a piece of the source text a lexer recognized: its kind, its value,
+; and where it begins and ends in the source text. `alt` picks its
+; alternatives by the kind of the next Token, as it picks them by the
+; next character in a String. Parsing doesn't make Tokens; only `tokens`
+; does, to show what a lexer sees.
+(struct token (kind value start end) #:transparent)
 
 ; (lexer [kind parser] ...) : Lexer
 ; (lexer #:skip skip [kind parser] ...) : Lexer
@@ -74,12 +76,11 @@
     (make-source s (scanning-lexer-scanner self))))
 
 ; (or/c Parser #f) [Listof (cons Symbol Parser)] -> Scanner
-; A Scanner is a [Source Natural -> (values (or/c Natural #f) Natural Match)]
-; that skips what `skip` matches from position `i` of the Source's text,
-; and then matches the first of `rules` that matches. It produces that
-; rule's Kind ID, where its Token begins, and its Match, or the ID of
-; `end-kind` at the end of the text, or #f and 'error where nothing
-; matches.
+; A Scanner, as source.rkt has it, that skips what `skip` matches from
+; position `i` of the Source's text, and then matches the first of
+; `rules` that matches. It produces that rule's kind, where its Token
+; begins, and its Match, or `end-kind` at the end of the text, or #f
+; and 'error where nothing matches.
 ; Its Source is one with no lexer, since its rules are parsers over
 ; characters.
 ;
@@ -92,37 +93,39 @@
 ; match of some text begins with one of its parser's Start's characters,
 ; so only those count, even for a parser that can match nothing.
 (define (make-scanner skip rules)
-  (let* ([end (kind-id end-kind)]
-         ; A #f kind marks `skip`.
-         [rules (append (if skip (list (cons #f skip)) '())
-                        (for/list ([r (in-list rules)])
-                          (cons (kind-id (car r)) (cdr r))))]
+  (let* (; A #f kind marks `skip`.
+         [rules (append (if skip (list (cons #f skip)) '()) rules)]
          [sts (for/list ([r (in-list rules)]) (start-of (cdr r)))]
-         ; [Maybe Char] -> [Listof (cons (or/c Natural #f) Parser)]
+         ; [Maybe Char] -> [Listof (cons (or/c Symbol #f) Parser)]
          [for-char
           (lambda (c)
             (for/list ([r (in-list rules)] [st (in-list sts)]
                        #:when (or (not st) (and c (memv c (start-chars st)))))
+              r))]
+         ; [Maybe Char] -> [Listof (cons (or/c Symbol #f) Run)]
+         [runs-for-char
+          (lambda (c)
+            (for/list ([r (in-list (for-char c))])
               (cons (car r) (parser-run (cdr r)))))]
-         [otherwise (for-char #f)]
+         [otherwise (runs-for-char #f)]
          [ascii (for/vector #:length 128 ([n (in-range 128)])
-                  (for-char (integer->char n)))]
+                  (runs-for-char (integer->char n)))]
          [others (for*/hasheqv ([st (in-list sts)] #:when st
                                 [c (in-list (start-chars st))]
                                 #:when (>= (char->integer c) 128))
-                   (values c (for-char c)))]
-         ; Char -> [Listof (cons (or/c Natural #f) Run)]
-         [rules-for (lambda (c)
-                      (if (< (char->integer c) 128)
-                          (vector-ref ascii (char->integer c))
-                          (hash-ref others c (lambda () otherwise))))])
+                   (values c (runs-for-char c)))]
+         ; Char -> [Listof (cons (or/c Symbol #f) Run)]
+         [runs-for (lambda (c)
+                     (if (< (char->integer c) 128)
+                         (vector-ref ascii (char->integer c))
+                         (hash-ref others c (lambda () otherwise))))])
     (case-lambda
       [(in i)
        (let ([s (source-text in)])
          (let next ([i i])
            (if (= i (string-length s))
-               (values end i 'error)
-               (let loop ([rs (rules-for (string-ref s i))])
+               (values end-kind i 'error)
+               (let loop ([rs (runs-for (string-ref s i))])
                  (if (null? rs)
                      (values #f i 'error)
                      (let ([m ((cdar rs) in i)])
@@ -131,20 +134,17 @@
                              [(caar rs) (values (caar rs) i m)]
                              [else (next (matched-end m))])))))))]
       ; Source Natural #t -> (values (or/c Symbol #f) Natural)
-      ; Where no Token begins at `i`, tries each rule that could begin
-      ; there again, each on a Source of its own, and produces the kind of
-      ; the one that got furthest, and where it got to, or #f and `i` if
-      ; none got past `i`. It's only for an error message.
+      ; Where no Token begins at `i`, traces each rule that could begin
+      ; there, and produces the kind of the one that got furthest, and
+      ; where it got to, or #f and `i` if none got past `i`. It's only
+      ; for an error message.
       [(in i explain)
-       (let ([s (source-text in)])
-         (for/fold ([kind #f] [at i])
-                   ([r (in-list (rules-for (string-ref s i)))] #:when (car r))
-           (let ([own (make-source s no-lexer)])
-             (reach! own i)
-             ((cdr r) own i)
-             (if (> (source-reach own) at)
-                 (values (kind-name (car r)) (source-reach own))
-                 (values kind at)))))])))
+       (for/fold ([kind #f] [at i])
+                 ([r (in-list (for-char (string-ref (source-text in) i)))] #:when (car r))
+         (let-values ([(m f) (trace (cdr r) in i)])
+           (if (and f (> (failure-at f) at))
+               (values (car r) (failure-at f))
+               (values kind at))))])))
 
 ; Symbol -> Parser
 ; Symbol Any -> Parser
@@ -158,28 +158,26 @@
     [(kind)
      (unless (symbol? kind)
        (raise-argument-error 'tok "symbol?" kind))
-     (let ([id (kind-id kind)]
-           [labels (list kind)])
-       (parser-with-start
-        (lambda (in i)
-          (if (eq? (peek-id! in i) id)
-              (source-match in)
-              (fail! in i labels)))
-        (start (list kind) #f labels)
-        kind))]
+     (parser
+      (lambda (in i)
+        (if (eq? (peek in i) kind)
+            (source-match in)
+            'error))
+      (start (list kind) #f)
+      kind
+      #:expects (list kind))]
     [(kind value)
      (unless (symbol? kind)
        (raise-argument-error 'tok "symbol?" 0 kind value))
-     (let ([id (kind-id kind)]
-           [labels (list (format "~a ~s" kind value))])
-       (parser-with-start
-        (lambda (in i)
-          (if (and (eq? (peek-id! in i) id)
-                   (equal? (kept-value in) value))
-              (matched value (kept-end in))
-              (fail! in i labels)))
-        (start (list kind) #f labels)
-        kind))]))
+     (parser
+      (lambda (in i)
+        (if (and (eq? (peek in i) kind)
+                 (equal? (matched-value (source-match in)) value))
+            (matched value (matched-end (source-match in)))
+            'error))
+      (start (list kind) #f)
+      kind
+      #:expects (list (format "~a ~s" kind value)))]))
 
 ; Lexer Parser -> Parser
 ; Matches what `p` does, over the Tokens `lex` finds from where it's
@@ -192,30 +190,32 @@
 ; it, so `p` takes what's skipped before its Tokens, and none after.
 ;
 ; Given a Source of `lex`'s own, `p` runs over it as it is. Otherwise
-; `p` runs over a Source of `lex`'s, which is kept, so where the parse
-; got furthest inside it is said in its Tokens, and which explains its
-; part of a failed parse as `in` does. Where its match ends is noted
-; too, so `parse` can tell that what `lex` skips after it ends the text.
-; Nothing is known about what `p` begins with in characters, so `alt`
-; always tries it.
+; `p` runs over a Source of `lex`'s, and its match is `lexed` by that
+; Source, so `parse` can tell that what `lex` skips after it ends the
+; text. Where the parse got furthest inside it is said in that Source's
+; Tokens. Nothing is known about what `p` begins with in characters, so
+; `alt` always tries it.
 (define (with-lexer lex p)
   (unless (scanning-lexer? lex)
     (raise-argument-error 'with-lexer "lexer?" lex))
   (unless (parser? p)
     (raise-argument-error 'with-lexer "parser?" p))
   (let ([scanner (scanning-lexer-scanner lex)])
-    (parser-with-start
+    (parser
      (lambda (in i)
        (if (eq? (source-scanner in) scanner)
            (run p in i)
-           (let ([inner (make-source (source-text in) scanner)])
-             (set-source-explaining! inner (source-explaining in))
-             (let ([m (run p inner i)])
-               (keep-inner! in inner)
-               (unless (symbol? m)
-                 (end-inner! in inner (matched-end m)))
-               m))))
-     #f)))
+           (let* ([inner (inner-source in scanner)]
+                  [m (run p inner i)])
+             (if (symbol? m)
+                 'error
+                 (lexed-by inner m)))))
+     #:trace (lambda (in i)
+               (trace p
+                      (if (eq? (source-scanner in) scanner)
+                          in
+                          (inner-source in scanner))
+                      i)))))
 
 ; Lexer String -> [Listof Token]
 ; The Tokens `lex` finds in `s`, to see what a grammar over them sees. It
@@ -227,9 +227,11 @@
     (raise-argument-error 'tokens "string?" 1 lex s))
   (let ([in (lex s)])
     (let loop ([i 0] [acc '()])
-      (let ([kind (peek! in i)])
+      (let ([kind (peek in i)])
         (cond [(eq? kind end-kind) (reverse acc)]
-              [(not kind) (raise-unexpected 'tokens in i)]
-              [else (loop (kept-end in)
-                          (cons (token kind (kept-value in) (kept-start in) (kept-end in))
-                                acc))])))))
+              [(not kind) (raise-failure 'tokens (failure i in '() #f))]
+              [else
+               (let ([m (source-match in)])
+                 (loop (matched-end m)
+                       (cons (token kind (matched-value m) (source-start in) (matched-end m))
+                             acc)))])))))

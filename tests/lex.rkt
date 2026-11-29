@@ -4,8 +4,10 @@
          "../lex.rkt"
          "../json.rkt"
          (submod "../json.rkt" tokens)
-         (submod "../parse.rkt" private)
-         (prefix-in positions: (only-in (submod "../parse.rkt" positions) parser)))
+         "../private/parser.rkt"
+         (only-in "../private/source.rkt" input-text)
+         (only-in "../private/error.rkt" line+column)
+         (prefix-in positions: (only-in (submod "../parse.rkt" positions) parser run)))
 
 ; These use json.rkt's lexer and its grammar over Tokens, and its NUMBER
 ; and STRING as parsers over characters to mix with them.
@@ -209,6 +211,17 @@
 ; leaves the whitespace after its match in what remains.
 (check-equal? (parse (star VALUE) "1 2 3 ") '(1 2 3))
 (check-equal? (result-remaining (VALUE "1 ")) " ")
+; To a Run written by hand, the Match of such a parser is a `matched` like
+; any other, to compare or to print.
+(define VALUE-MATCH (positions:run VALUE "1 " 0))
+(check-equal? VALUE-MATCH (matched 1 1))
+(check-equal? (format "~v ~s ~a" VALUE-MATCH VALUE-MATCH VALUE-MATCH)
+              (format "~v ~s ~a" (matched 1 1) (matched 1 1) (matched 1 1)))
+; A Run that produces that Match as it is ends with that parser's match,
+; so what its lexer skips can end the text.
+(define VALUE-AS-IT-IS
+  (positions:parser (lambda (in i) (positions:run VALUE in i))))
+(check-equal? (parse VALUE-AS-IT-IS "1 ") 1)
 ; Where a match ends before whitespace that the grammar around it
 ; doesn't take, the error says it as that grammar has it.
 (check-exn #rx"^parse: unexpected text \"  \" at line 1, column 1\n  expected: VALUE or end of input$"

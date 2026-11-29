@@ -3,10 +3,10 @@
 (require racket/runtime-path)
 (require (only-in json string->jsexpr))
 (require "../parse.rkt")
-(require (only-in "../lex.rkt" tokens))
+(require (only-in "../lex.rkt" tokens token))
 (require "../json.rkt")
 (require (submod "../json.rkt" tokens))
-(require (submod "../parse.rkt" private))
+(require (only-in "../private/parser.rkt" start-of start-chars start-empty?))
 
 ; STRING tests
 (check-equal? (parse STRING "\"Hello World\"")

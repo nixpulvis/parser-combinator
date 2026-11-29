@@ -1,9 +1,10 @@
 #lang racket
 (require rackunit)
 (require "../parse.rkt")
-; The library's private module has everything the positions module does,
-; and the Starts, which the tests check.
-(require (submod "../parse.rkt" private))
+; The library's private modules have everything the positions module
+; does, and the Starts, which the tests check.
+(require "../private/parser.rkt"
+         (only-in "../private/source.rkt" input-text))
 ; The positions module's `parser` takes a name where the private one's
 ; takes a Start, and its `run` takes a String too.
 (require (prefix-in positions: (only-in (submod "../parse.rkt" positions)
@@ -142,7 +143,7 @@
             (if (and (< i (string-length s)) (char=? (string-ref s i) c))
                 (matched name (add1 i))
                 'error))
-          (start (list c) #f '())))
+          (start (list c) #f)))
 (define SPIED (alt (spy-for 'a #\a) (spy-for 'b #\b) (spy-for 'c #\c)))
 (check-equal? (list (SPIED "c") (SPIED "b") (SPIED "x") tried)
               (list (result 'c "") (result 'b "") 'error '(b c)))

@@ -68,8 +68,9 @@ one per line:
  running there.}
 ]
 
- To fill in these fields, @racket[parse] runs @racket[p] a second time, so the
-functions given to @racket[pmap] run twice when a parse fails.
+ To fill in these fields, @racket[parse] runs @racket[p] again, so when a parse
+fails, the functions given to @racket[pmap] and @racket[where], and any @Run
+written by hand, run more than once.
 
 @examples[#:eval parse-eval
 (parse (lit "hi") "hi")
@@ -446,7 +447,7 @@ parser copies the input once, for the @racket[_remaining] of its @|Result|.
 Every @Parser is made either by the combinators above, or by @racket[parser],
 out of a @Run written by hand. Prefer the combinators. They know what each
 parser can begin with, so @racket[alt] can skip alternatives that can't match,
-and they record where they fail, for @racket[parse]'s errors. Write a @Run for
+and they say where they fail, for @racket[parse]'s errors. Write a @Run for
 what the combinators can't express, such as a fixed count of characters, a
 grammar that depends on what it already matched, or a tight loop over
 characters.
@@ -478,11 +479,16 @@ A @Run that follows these rules works like the combinators, in any grammar:
  position just after its match, or @racket['error].}
  @item{It runs other parsers with @racket[run], passing its own @Input and a
  position, so they work over tokens as well as characters.}
+ @item{A @Match from a parser made by @racket[with-lexer] also tells
+ @racket[parse] that the text its lexer skips can end the input. A @Run whose
+ match ends with such a parser's keeps that only by producing the same @Match,
+ as @racket[run] gave it. If it makes a new @racket[matched], say to change the
+ value, @racket[parse] rejects that text at the end.}
  @item{When it finds the text wrong itself, by reading it, it fails with
  @racket[fail] at the bad position, so @racket[parse]'s error points there.
  Producing @racket['error] instead fails at the position the @Run started from.
- When a parser it ran with @racket[run] fails, that parser has already recorded
- where, so producing @racket['error] is enough.}
+ When a parser it ran with @racket[run] fails, that parser says where itself, so
+ producing @racket['error] is enough.}
 ]
 
 @racket[alt] always tries a parser made with @racket[parser]. If all of a @Run's
@@ -521,8 +527,9 @@ write the @Run for the rest, so @racket[alt] can skip it.
 ]
 
  @racket[parser] is a form, not a function, so it can't be passed to
- @racket[apply] or used as a value. A form makes the parser where its @Run is
- written, so Racket's compiler can see the @Run, which makes parsing faster.}
+ @racket[apply] or used as a value. As a form, it builds the parser right where
+ its @Run is written, which Racket's compiler optimizes better than a function
+ call, so parsing is faster.}
 
 @defproc[(parser? [v any/c]) boolean?]{
  returns @racket[#t] if @racket[v] is a @|Parser|: one made by @racket[parser],
@@ -563,7 +570,7 @@ write the @Run for the rest, so @racket[alt] can skip it.
 ]}
 
 @defproc[(fail [in #,Input] [i exact-nonnegative-integer?]) 'error]{
- produces @racket['error] for a @Run to fail with, and records that the parse
+ produces @racket['error] for a @Run to fail with, and says that the parse
  got to position @racket[i] of @racket[in]. If the parse fails and gets no
  further, @racket[parse]'s error points there, as it does for the library's own
  parsers. This lets a @Run point at the bad character instead of where it
@@ -571,7 +578,7 @@ write the @Run for the rest, so @racket[alt] can skip it.
 
  A @Run needs @racket[fail] only for what it finds wrong by reading the text
  itself, as @racket[TWO-DIGITS] does below. A parser it ran with @racket[run]
- records where it fails, so after one fails, @racket['error] is enough, as in
+ says where it fails, so after one fails, @racket['error] is enough, as in
  @racket[counted] above.
 
 @examples[#:eval positions-eval
