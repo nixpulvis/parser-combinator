@@ -1,8 +1,8 @@
 #!/usr/bin/env racket
 #lang racket/base
-; Benchmarks string->json at git refs against each other, and optionally
-; against Racket's own JSON parser, string->jsexpr, using the benchmark
-; package, which isn't a dependency of this package:
+; Benchmarks string->json at git refs against each other. It can also
+; benchmark Racket's own JSON parser, string->jsexpr. It uses the
+; benchmark package, which is not a dependency of this package:
 ;
 ;   raco pkg install --auto --skip-installed benchmark
 ;
@@ -11,29 +11,34 @@
 ;                     [--plot FILE [--log-scale]] [ref ...]
 ;
 ; Run it inside a checkout. Git finds the repository from the current
-; directory, and the refs, the working tree and the fixtures are that
-; repository's.
+; directory. The refs, the working tree and the fixtures come from that
+; repository.
 ;
-; Each ref is a git commit, such as a branch, whose json.rkt is
-; benchmarked from a temporary worktree, for example to check a branch for
-; regressions against master. With no refs, the working tree is
-; benchmarked, labeled with the tag at HEAD, or else its branch, or else its
-; abbreviated commit hash. With --merge, so is a merge of each combination
-; of the refs, to see how branches perform together before they're merged;
-; combinations that conflict, or that merge to the same code as one already
-; benchmarked, are skipped. With --racket, so is string->jsexpr, as the
+; Each ref is a git commit, such as a branch. The script benchmarks its
+; json.rkt from a temporary worktree, for example to look for
+; regressions in a branch against master. With no refs, the script
+; benchmarks the working tree. It labels the working tree with the tag
+; at HEAD, or else its branch, or else its abbreviated commit hash.
+;
+; With --merge, the script also benchmarks a merge of each combination
+; of the refs. This shows how branches perform together before you merge
+; them. The script skips combinations that conflict. It also skips
+; combinations that merge to the same code as one that it benchmarked
+; before. With --racket, it also benchmarks string->jsexpr, as the
 ; parser "racket".
 ;
-; When there's more than one parser, times are also shown relative to the
-; --vs parser's: a ref, a merge such as my-branch+other-branch, or racket.
-; It defaults to racket if that's benchmarked, or else to the first ref.
-; --plot also writes a plot of the mean ms, or, with --vs, of the times
-; relative to its parser's. --log-scale puts the plot on a log scale, so a
-; much slower parser doesn't flatten the rest.
+; If there is more than one parser, the script also shows times relative
+; to the times of the --vs parser. This parser is a ref, a merge such as
+; my-branch+other-branch, or racket. If racket is benchmarked, it is the
+; default. If not, the first ref is the default. --plot also writes a
+; plot of the mean ms. With --vs, the plot shows the times relative to
+; the --vs parser. --log-scale puts the plot on a log scale, so that a
+; much slower parser does not flatten the rest.
 ;
-; Each --group picks a group of inputs: generated, JSON of a few shapes made
-; at each of the --sizes, or fixtures, the JSON files in tests/fixtures.
-; With no --group, the inputs are every group's.
+; Each --group picks a group of inputs. "generated" is JSON of some
+; shapes, made at each of the --sizes. "fixtures" is the JSON files in
+; tests/fixtures. With no --group, the script uses the inputs of all
+; groups.
 ;
 ;   scripts/bench.rkt --group fixtures
 ;   scripts/bench.rkt --plot bench.png master my-branch
@@ -49,8 +54,8 @@
          racket/path
          racket/string)
 
-; A Parser is a (cons String [String -> Any]), a label and a function that
-; parses a JSON text.
+; A Parser is a (cons String [String -> Any]): a label and a function
+; that parses a JSON text.
 
 (module+ main
   (require json
@@ -64,9 +69,10 @@
   (define plot #f)
   (define log-scale? #f)
   ; String -> Path
-  ; The path for --plot's file. Raises a user error, so that a bad --plot
-  ; fails before any benchmark runs, if plot-file can't tell a format from
-  ; the file's extension, or if the file's directory doesn't exist.
+  ; The path for the --plot file. If plot-file cannot get a format from
+  ; the extension of the file, or if the directory of the file does not
+  ; exist, raises a user error. So a bad --plot fails before any
+  ; benchmark runs.
   (define (plot-path file)
     (let* ([path (path->complete-path file)]
            [ext (path-get-extension path)]
@@ -114,8 +120,9 @@
     (raise-user-error 'bench "--merge needs at least two refs to merge"))
   (when (and log-scale? (not plot))
     (raise-user-error 'bench "--log-scale needs --plot"))
-  ; Inputs are made before any checkout, so a missing fixture fails early.
-  ; Inputs with the same name have the same text, so only one is kept.
+  ; The script makes the inputs before any checkout, so a missing fixture
+  ; fails early. Inputs with the same name have the same text, so the
+  ; script keeps only one of them.
   (define inputs
     (remove-duplicates
      (append-map (lambda (g) ((cdr (assoc g groups)) (or sizes '(4000 8000 16000))))
@@ -124,7 +131,7 @@
   (call-with-checkouts
    refs merge?
    (lambda (checkouts)
-     ; Racket's parser, if any, is first, to be the default --vs.
+     ; If there is a Racket parser, it is first, to be the default --vs.
      (let ([parsers (append (if racket? (list (cons "racket" string->jsexpr)) '())
                             (for/list ([c (in-list checkouts)])
                               (cons (car c)
@@ -134,15 +141,16 @@
          (raise-user-error 'bench "--vs ~a isn't a benchmarked parser; use one of ~a"
                            vs
                            (string-join (map car parsers) ", ")))
-       ; With one parser, there's nothing to compare it to.
+       ; With one parser, there is nothing to compare it to.
        (let ([baseline (and (> (length parsers) 1) (or vs (car (first parsers))))])
          (bench parsers baseline (and baseline vs #t) trials inputs plot log-scale?))))))
 
 ; [Listof Parser] (U String #f) Boolean Natural [Listof Input] (U Path #f) Boolean -> Void
-; Benchmarks each parser on each input, printing the results, and plotting
-; them too if there's a `plot`. With a `baseline`, the label of one of the
-; parsers, times are also shown relative to its, and plotted relative to its
-; if `plot-relative?`. With `log-scale?`, the plot's y-axis is a log scale.
+; Benchmarks each parser on each input and prints the results. If there
+; is a `plot`, it also plots them. A `baseline` is the label of one of
+; the parsers. With a `baseline`, it also shows times relative to that
+; parser. If `plot-relative?`, it also plots them relative to that
+; parser. With `log-scale?`, the y-axis of the plot is a log scale.
 (define (bench parsers baseline plot-relative? trials inputs plot log-scale?)
   (let* ([texts (make-immutable-hash inputs)]
          [parse-with (lambda (name label)
@@ -152,8 +160,9 @@
            (map car inputs)
            (list (map car parsers))
            parse-with
-           ; Not timed: runs once before each benchmark's trials, to check
-           ; that the parser accepts the input and to warm it up.
+           ; Not timed: runs one time before the trials of each
+           ; benchmark. It makes sure that the parser accepts the input,
+           ; and it warms up the parser.
            #:build (lambda (name label)
                      (eprintf "~a, ~a\n" name label)
                      (parse-with name label)
@@ -165,15 +174,17 @@
     (when plot
       (plot-results results (and plot-relative? baseline) plot log-scale?))))
 
-; An Input is a (cons String String), a JSON text's name and the text. The
-; name is a description of the text and its length in characters.
+; An Input is a (cons String String): the name of a JSON text and the
+; text. The name is a description of the text and its length in
+; characters.
 
 ; String String -> Input
 (define (input description text)
   (cons (format "~a ~a" description (string-length text)) text))
 
-; A Group is a (cons String [[Listof Natural] -> [Listof Input]]), a name
-; and a function that makes the group's inputs, given the --sizes.
+; A Group is a (cons String [[Listof Natural] -> [Listof Input]]): a
+; name and a function that makes the inputs of the group from the
+; --sizes.
 (define groups
   (list (cons "generated"
               (lambda (sizes)
@@ -189,7 +200,7 @@
 ; Real-world JSON files, shared with the tests.
 (define fixtures (build-path root "tests" "fixtures"))
 
-; A Case is a (cons String [Natural -> String]), a name and a function
+; A Case is a (cons String [Natural -> String]): a name and a function
 ; that makes a JSON text of about the given size.
 (define cases
   (let ()
@@ -220,14 +231,15 @@
                (string-append (make-string depth #\[) (make-string depth #\]))))))))
 
 ; [Listof benchmark-result] (U String #f) -> Void
-; Prints each result's mean and 95% confidence interval, computed as the
-; plots from render-benchmark-alts compute theirs. With a `baseline`
-; parser's label, it also names the parser of each result and shows each
-; other parser's mean relative to the baseline's on the same input.
+; Prints the mean and 95% confidence interval of each result. It
+; computes them as the plots from render-benchmark-alts do. If it gets
+; the label of a `baseline` parser, it also names the parser of each
+; result. It also shows the mean of each other parser relative to the
+; mean of the baseline on the same input.
 (define (print-table results baseline)
   ; Nonnegative-Real -> String
-  ; Formats a ratio such as 1.5x, with two significant figures below 1x, so
-  ; a parser 40 times faster isn't 0.0x.
+  ; Formats a ratio such as 1.5x, with two significant figures below 1x.
+  ; So a parser 40 times faster does not show as 0.0x.
   (define (format-ratio x)
     (string-append (~r x #:precision (list '= (if (< 0 x 1)
                                                   (- 1 (exact-floor (log x 10)))
@@ -269,30 +281,33 @@
         "  ")))))
 
 ; [Listof benchmark-result] (U String #f) Path Boolean -> Void
-; Plots each result's mean, relative to the `baseline` parser's on the
-; same input if there is one, on a log scale if `log-scale?`.
+; Plots the mean of each result. If there is a `baseline` parser, the
+; mean is relative to the mean of that parser on the same input. If
+; `log-scale?`, the plot is on a log scale.
 (define (plot-results results baseline plot log-scale?)
   ; A log scale keeps a parser many times slower than the others from
-  ; flattening their bars. It can't reach 0, where the bars start, so it
-  ; runs from half the smallest bar to twice the largest.
+  ; flattening their bars. It cannot reach 0, where the bars start. So
+  ; it goes from half the smallest bar to twice the largest.
   (let* ([bars (filter-map (if baseline (relative-to results baseline) mean-time)
                            results)]
          [y-min (and log-scale? (/ (apply min bars) 2))]
          [y-max (and log-scale? (* (apply max bars) 2))])
     (parameterize ([plot-x-ticks no-ticks]
-                   ; Slanted, so the inputs' names don't run into each other.
+                   ; Slanted, so that the names of the inputs do not overlap.
                    [plot-x-tick-label-angle 30]
                    [plot-x-tick-label-anchor 'top-right]
                    [plot-y-transform (if log-scale? log-transform (plot-y-transform))]
-                   ; With more powers of 10 in range than #:number, log-ticks
-                   ; labels only every other one, so it gets enough for all.
+                   ; If there are more powers of 10 in range than #:number,
+                   ; log-ticks labels only every second one. So it gets
+                   ; enough for all of them.
                    [plot-y-ticks (if log-scale?
                                      (log-ticks #:number (add1 (exact-ceiling (log (/ y-max y-min) 10))))
                                      (plot-y-ticks))]
-                   ; Outside the plot, so it can't cover any bars.
+                   ; Outside the plot, so that it cannot cover any bars.
                    [plot-legend-anchor 'outside-right-top])
-      ; render-benchmark-alts needs a parser to normalize to even when it
-      ; doesn't normalize, so without a baseline it gets the first result's.
+      ; render-benchmark-alts needs a parser to normalize to, also when
+      ; it does not normalize. So without a baseline, it gets the parser
+      ; of the first result.
       (plot-file (render-benchmark-alts (if baseline
                                             (list baseline)
                                             (benchmark-result-opts (first results)))
@@ -313,8 +328,8 @@
   (printf "\nplot written to ~a\n" plot))
 
 ; [Listof benchmark-result] String -> [benchmark-result -> (U Real #f)]
-; Maps each result to its mean relative to the mean of the `baseline`
-; parser's result on the same input, or to #f if that mean is 0.
+; Maps each result to its mean relative to the mean of the result of the
+; `baseline` parser on the same input. If that mean is 0, maps it to #f.
 (define (relative-to results baseline)
   (let ([base-means (for/hash ([r (in-list results)]
                                #:when (equal? (benchmark-result-opts r) (list baseline)))
@@ -335,7 +350,7 @@
     n))
 
 ; Checks out the refs to benchmark. A submodule keeps the git helpers out
-; of the rest of the script, and must be declared before it's required.
+; of the rest of the script. It must be declared before it is required.
 (module git racket/base
   (require racket/file
            racket/list
@@ -345,18 +360,18 @@
            root)
 
   ; [Listof String] Boolean [[Listof (cons String Path)] -> Any] -> Any
-  ; Calls `proc` with a label and a checkout directory for each ref, using
-  ; temporary worktrees that are removed afterwards. With `merge?`, each
-  ; combination of the refs is checked out instead, each ref on its own and
-  ; every merge of two or more of them. With no refs, the one checkout is
-  ; this working tree, labeled by head-name.
+  ; Calls `proc` with a label and a checkout directory for each ref. It
+  ; uses temporary worktrees and removes them after. With `merge?`, it
+  ; checks out each combination of the refs: each ref alone and each
+  ; merge of two or more of them. With no refs, the one checkout is this
+  ; working tree, labeled by head-name.
   (define (call-with-checkouts refs merge? proc)
     ; Path [Listof [Listof String]] -> [Listof (cons String Path)]
-    ; Checks out each list of refs into a worktree in `tmp`, merging the rest
-    ; of the refs into the first, and labels it with the refs joined by "+".
-    ; Skips, with a note on stderr, any list that doesn't merge cleanly, and
-    ; any whose code is the same as an earlier one's, which would only time
-    ; the same code again.
+    ; Checks out each list of refs into a worktree in `tmp`. It merges the
+    ; rest of the refs into the first, and labels the worktree with the
+    ; refs joined by "+". It skips any list that does not merge cleanly,
+    ; with a note on stderr. It also skips any list whose code is the same
+    ; as an earlier one, because that only times the same code again.
     (define (make-checkouts tmp ref-lists)
       (for/fold ([checkouts '()]
                  [labels-by-tree (hash)]
@@ -368,8 +383,8 @@
           (git root "worktree" "add" "--quiet" "--detach" dir (first refs))
           (let* ([failure
                   (for/or ([ref (in-list (rest refs))])
-                    ; The merge commits are thrown away with the worktree, so
-                    ; they don't need the user's identity.
+                    ; The merge commits go away with the worktree, so they
+                    ; do not need the identity of the user.
                     (let-values ([(ok? out) (git? dir "-c" "user.name=bench" "-c" "user.email=bench@localhost"
                                                   "merge" "--quiet" "--no-edit" ref)])
                       (and (not ok?)
@@ -401,8 +416,8 @@
              (delete-directory/files tmp))))))
 
   ; -> String
-  ; Names this working tree's HEAD: a tag pointing at it, or else its
-  ; branch, or else its abbreviated commit hash.
+  ; Names the HEAD of this working tree: a tag that points at it, or else
+  ; its branch, or else its abbreviated commit hash.
   (define (head-name)
     (let-values ([(tag? tag) (git? root "describe" "--tags" "--exact-match" "HEAD")]
                  [(branch? branch) (git? root "symbolic-ref" "--quiet" "--short" "HEAD")])
@@ -411,8 +426,8 @@
                          [else (git root "rev-parse" "--short" "HEAD")]))))
 
   ; Path-String String ... -> String
-  ; Runs git in `dir`, returning what it printed, or raising a user error if
-  ; it fails.
+  ; Runs git in `dir` and returns what it printed. If git fails, raises a
+  ; user error.
   (define (git dir . args)
     (let-values ([(ok? out) (apply git? dir args)])
       (unless ok?
@@ -420,7 +435,7 @@
       out))
 
   ; Path-String String ... -> (values Boolean String)
-  ; Runs git in `dir`, returning whether it succeeded and everything it
+  ; Runs git in `dir`. Returns whether git succeeded and all that it
   ; printed.
   (define (git? dir . args)
     (let* ([out (open-output-string)]
@@ -430,10 +445,10 @@
       (values ok? (get-output-string out))))
 
   ; Path
-  ; The top of the working tree the script is run in, which git finds from
-  ; the current directory. Where this file is doesn't say: once it's
-  ; compiled, Racket finds that through the package's link, which can
-  ; point at another checkout.
+  ; The top of the working tree that the script runs in. Git finds it
+  ; from the current directory. The location of this file does not give
+  ; it. After compilation, Racket finds this file through the link of the
+  ; package, and that link can point at another checkout.
   (define root
     (string->path (string-trim (git (current-directory) "rev-parse" "--show-toplevel")))))
 

@@ -1,19 +1,19 @@
 #lang racket
 (require rackunit)
 (require "../parse.rkt")
-; The library's private modules have everything the positions module
-; does, and the Starts, which the tests check.
+; The private modules of the library have all that the positions module
+; has, and also the Starts, which the tests check.
 (require "../private/parser.rkt"
          (only-in "../private/source.rkt" input-text))
-; The positions module's `parser` takes a name where the private one's
-; takes a Start, and its `run` takes a String too.
+; The `parser` of the positions module takes a name where the private
+; one takes a Start. Its `run` also takes a String.
 (require (prefix-in positions: (only-in (submod "../parse.rkt" positions)
                                         parser
                                         run
                                         fail)))
 
 ; String ... -> [Exn -> Boolean]
-; Whether an exception's message is the `parts` joined together.
+; Whether the message of an exception is the `parts` joined together.
 (define ((message-is . parts) e)
   (equal? (exn-message e) (apply string-append parts)))
 
@@ -67,7 +67,8 @@
               'error)
 (check-equal? ((span char-numeric?) "")
               'error)
-; Given a String, it matches the characters in it, outside ASCII too.
+; If it gets a String, it matches the characters in it, also outside
+; ASCII.
 (check-equal? ((span "01") "0110 2")
               (result "0110" " 2"))
 (check-equal? ((span "01") "2")
@@ -88,7 +89,7 @@
               (result '() "x"))
 (check-equal? ((seq (lit "[") (skip " ") (lit "]")) "[  ]")
               (result (list "[" '() "]") ""))
-; skip matches what an optional span does, with '() for its Value.
+; skip matches what an optional span matches, with '() for its Value.
 (for* ([ok? (list " \t" "aé" char-numeric?)]
        [str (list "" " " " \t x" "x \t" "aéab!" "42x" "x42" "é")])
   (check-equal? ((skip ok?) str)
@@ -117,24 +118,26 @@
               'error)
 (check-equal? ((alt) "a")
               'error)
-; Alternatives that begin with the same character are tried in order.
+; alt tries alternatives that begin with the same character in order.
 (check-equal? ((alt (lit "ab") (lit "ac")) "acd")
               (result "ac" "d"))
-; One whose Start isn't known is tried for any character, in its place.
+; If the Start of an alternative is not known, alt tries it for any
+; character, in its place.
 (check-equal? ((alt (rx #rx"[0-9]+") (lit "a")) "a")
               (result "a" ""))
 (check-equal? ((alt (lit "1") (rx #rx"[0-9]+")) "12")
               (result "1" "2"))
 (check-equal? ((alt (rx #rx"[0-9]+") (lit "1")) "12")
               (result "12" ""))
-; One that can match nothing is tried for any character, and at the end.
+; alt tries an alternative that can match nothing for any character, and
+; at the end.
 (check-equal? ((alt (lit "a") (emp)) "b")
               (result '() "b"))
 (check-equal? ((alt (lit "a") (opt (lit "b"))) "")
               (result '() ""))
 (check-equal? ((alt (lit "a") (lit "b")) "")
               'error)
-; Only the alternatives that could match the next character are run.
+; alt runs only the alternatives that can match the next character.
 (define tried '())
 (define (spy-for name c)
   (parser (lambda (in i)
@@ -147,9 +150,9 @@
 (define SPIED (alt (spy-for 'a #\a) (spy-for 'b #\b) (spy-for 'c #\c)))
 (check-equal? (list (SPIED "c") (SPIED "b") (SPIED "x") tried)
               (list (result 'c "") (result 'b "") 'error '(b c)))
-; alt matches what trying each alternative in order does, whichever
-; ones it skips. `in-order` has a Run written by hand, so it tries them
-; all.
+; alt matches the same text as a parser that tries each alternative in
+; order, no matter which alternatives alt passes over. `in-order` has a
+; Run written by hand, so it tries all of them.
 (define (in-order . ps)
   (parser (lambda (in i)
             (let loop ([ps ps])
@@ -191,8 +194,8 @@
 (check-equal? (chars-of (span char-numeric?)) #f)
 (check-equal? (chars-of (skip " \t")) (list (list #\tab #\space) #t))
 (check-equal? (chars-of (skip char-numeric?)) #f)
-; A parser with a Run written by hand has no Start, and one after a
-; `lit` doesn't need one.
+; A parser with a Run written by hand has no Start. A parser after a
+; `lit` does not need one.
 (check-equal? (chars-of (parser (lambda (in i) 'error))) #f)
 (check-equal? (chars-of (preceded (lit "u") (parser (lambda (in i) 'error))))
               (list (list #\u) #f))
@@ -201,7 +204,8 @@
               (list (list #\- #\1) #f))
 (check-equal? (chars-of (seq (opt (lit "-")) (star (lit "1"))))
               (list (list #\- #\1) #t))
-; star and plus keep their parser's Start even when it can match empty.
+; star and plus keep the Start of their parser, even if it can match
+; nothing.
 (check-equal? (chars-of (star (opt (lit "a")))) (list (list #\a) #t))
 (check-equal? (chars-of (plus (opt (lit "a")))) (list (list #\a) #t))
 (check-equal? (chars-of (alt (lit "a") (pmap string->symbol (lit "b"))))
@@ -210,8 +214,8 @@
 (check-equal? (chars-of (where even? (pmap string->number (lit "2"))))
               (list (list #\2) #f))
 (check-equal? (chars-of PARENS) (list (list #\() #t))
-; A Start that refers to itself, here through a grammar that can loop
-; back to itself without consuming anything, is #f rather than an error.
+; A Start that refers to itself is #f, not an error. Here it refers to
+; itself through a grammar that can loop back without consuming input.
 (define-parser LOOPS
   (alt (pmap list LOOPS (lit "x")) (lit "y")))
 (check-equal? (chars-of LOOPS) #f)
@@ -225,8 +229,8 @@
               'error)
 (check-equal? ((seq (lit "-") (lit "+")) "--...")
               'error)
-; Every length of sequence, from one parser to more than `all-of` writes
-; a Run out for, matches the same way.
+; Sequences of each length match the same way. The lengths go from one
+; parser to more parsers than the longest Run that `all-of` writes out.
 (define LETTERS (string->list "abcdefghijklmnopqrst"))
 (for ([n (in-range 1 (add1 (length LETTERS)))])
   (let* ([cs (take LETTERS n)]
@@ -238,7 +242,7 @@
                   (result text ""))
     (check-equal? ((apply seq ps) (string-append (substring text 0 (sub1 n)) "?"))
                   'error)))
-; A seq's Value is one Value, like any other parser's.
+; The Value of a seq is one Value, like the Value of any other parser.
 (define AB (seq (lit "a") (lit "b")))
 (check-equal? ((seq AB (lit "c")) "abc")
               (result (list (list "a" "b") "c") ""))
@@ -253,14 +257,15 @@
               (result 2 "b"))
 (check-equal? ((pmap identity AB) "abc")
               (result (list "a" "b") "c"))
-; With more, it runs them in order, and gets one Value per parser.
+; With more than one parser, it runs them in order, and gets one Value
+; per parser.
 (check-equal? ((pmap string-append (lit "-") (lit "+")) "-+...")
               (result "-+" "..."))
 (check-equal? ((pmap (lambda (l m r) m) (lit "(") (lit "x") (lit ")")) "(x)!")
               (result "x" "!"))
 (check-equal? ((pmap string-append (lit "-") (lit "+")) "+-...")
               'error)
-; The function's arity is checked when the parser is made.
+; The arity of the function is checked when the parser is made.
 (define (one a) a)
 (define (two a b) a)
 (check-exn (message-is "pmap: contract violation\n"
@@ -287,7 +292,8 @@
               (result '() "123"))
 (check-equal? ((opt (lit "-")) "")
               (result '() ""))
-; With a default, a failed match produces it, and a match ignores it.
+; With a default, a failed match produces the default, and a match
+; ignores it.
 (check-equal? ((opt (lit "-") #f) "123")
               (result #f "123"))
 (check-equal? ((opt (lit "-") #f) "-123")
@@ -339,15 +345,15 @@
               (result (list "1" "2") ""))
 (check-equal? ((star (seq (lit "a") (lit "b"))) "abab")
               (result (list (list "a" "b") (list "a" "b")) ""))
-; star stops at a match that consumes nothing, rather than looping.
+; star stops at a match that consumes nothing. It does not loop.
 (check-equal? ((star (opt (lit "a"))) "aab")
               (result (list "a" "a") "b"))
 (check-equal? ((star (rx #rx"a*")) "aab")
               (result (list "aa") "b"))
 (check-equal? ((plus (opt (lit "a"))) "b")
               (result (list '()) "b"))
-; star matches what its definition by recursion does: a `p` that
-; consumes something and then the rest, or else nothing.
+; star matches what its recursive definition matches: a `p` that
+; consumes some input and then the rest, or else nothing.
 (define (star-by-recursion p)
   (letrec ([consuming (parser
                        (lambda (in i)
@@ -421,8 +427,8 @@
   (check-equal? ((sep+ (lit "a") (lit ",")) s)
                 ((pmap cons (lit "a") (star (preceded (lit ",") (lit "a")))) s)))
 
-; A parser is made by the combinators, or by `parser` from a Run, and a
-; combinator given anything else says so when it's made.
+; The combinators make a parser, or `parser` makes one from a Run. If a
+; combinator gets anything else, it says so when it is made.
 (for ([make (list (λ (q) (seq (lit "a") q))
                   (λ (q) (alt q))
                   (λ (q) (star q))
@@ -459,7 +465,7 @@
 (check-exn exn:fail:contract? (λ () (positions:run (lambda (s) 'error) "ab" 0)))
 (check-exn exn:fail:contract? (λ () (positions:run (lit "b") "ab" -1)))
 (check-exn exn:fail:contract? (λ () (positions:run (lit "b") "ab" 3)))
-; A parser made with `parser` is given the input's text itself, not a
+; A parser made with `parser` gets the text of the input itself, not a
 ; copy.
 (define seen #f)
 (define spy
@@ -474,7 +480,7 @@
               'NAMED)
 (check-equal? (object-name (positions:parser (lambda (in i) 'error))) #f)
 ; A Run written by hand fails where it was run, or where it says with
-; `fail`, so a parse that fails there is reported there.
+; `fail`. So a parse that fails there reports the error there.
 (check-exn (message-is "parse: unexpected text \"c\" at line 1, column 3")
            (λ () (parse (seq (lit "ab") (positions:parser (lambda (in i) 'error)))
                         "abc")))
@@ -489,9 +495,9 @@
 
 ; parse tests
 (check-equal? (parse (emp) "") '())
-; A failed parse says what it found where it got furthest, by line and
-; column: where a parser failed, or where the match ended, and what was
-; expected there.
+; A failed parse says what it found at its furthest point, by line and
+; column. That point is where a parser failed, or where the match ended.
+; The error also says what was expected there.
 (check-exn (message-is "parse: unexpected text \"b\" at line 1, column 1\n"
                        "  expected: \"a\"")
            (λ () (parse (lit "a") "b")))
@@ -504,8 +510,8 @@
 (check-exn (message-is "parse: unexpected text \"p\" at line 1, column 4\n"
                        "  expected: \"hello\"")
            (λ () (parse (lit "hello") "help")))
-; where fails where its parser began, where the Value it rejects is, and
-; says nothing it expected.
+; where fails where its parser began, which is where the Value that it
+; rejects is. It says nothing about what it expected.
 (check-exn (message-is "parse: unexpected text \"300\" at line 1, column 3")
            (λ () (parse (seq (lit "x=") (where byte? (pmap string->number (rx #px"\\d+"))))
                         "x=300")))
@@ -518,7 +524,7 @@
 (check-exn (message-is "parse: unexpected text \"c\" at line 2, column 1\n"
                        "  expected: \"b\"")
            (λ () (parse (seq (lit "a\n") (lit "b")) "a\nc")))
-; alt says what the alternatives it skipped would have begun with.
+; alt says what the alternatives that it did not try can begin with.
 (check-exn (message-is "parse: unexpected text \"x\" at line 1, column 2\n"
                        "  expected: \"b\" or \"c\"")
            (λ () (parse (seq (lit "a") (alt (lit "b") (lit "c"))) "ax")))
@@ -531,8 +537,8 @@
                        "  expected: \"(\" or \")\"\n"
                        "  in: NESTED")
            (λ () (parse NESTED "(()")))
-; A named parser that would have begun there is what was expected, rather
-; than what's in it, and one made with `parser` and a name is named too.
+; If a named parser can begin there, the error gives it as expected, not
+; what is in it. A parser made with `parser` and a name is also named.
 (define-parser DIGIT (alt (lit "0") (lit "1")))
 (check-exn (message-is "parse: unexpected text \"x\" at line 1, column 2\n"
                        "  expected: DIGIT")

@@ -24,17 +24,18 @@
 ; - JSONArray
 ; - JSONObject
 
-; A JSONArray is a [Listof JSON], representing an ordered
-; collection of values.
+; A JSONArray is a [Listof JSON]. It is an ordered collection of
+; values.
 
-; A JSONObject is an immutable [HashEqof Symbol JSON], mapping each
-; name to its value. If a name appears more than once, the last value
-; wins. This is the shape Racket's `json` library uses for objects.
+; A JSONObject is an immutable [HashEqof Symbol JSON]. It maps each
+; name to its value. If a name occurs more than one time, the last value
+; wins. Racket's `json` library uses this shape for objects.
 
 ; String -> JSON
-; A JSON text is a value with whitespace around it. Over `json-lexer`'s
-; Source, the whitespace before the value belongs to its first Token, and
-; that after it to the end of the text, which `parse` asks for.
+; A JSON text is a value with whitespace around it. Over the Source of
+; `json-lexer`, the whitespace before the value belongs to its first
+; Token. The whitespace after the value goes to the end of the text, and
+; `parse` asks for the end of the text.
 (define (string->json str)
   (parse VALUE (json-lexer str)))
 
@@ -42,17 +43,18 @@
 ; ----- JSON Context Free Grammar -----
 ; -------------------------------------
 
-; JSON is parsed in two stages: `json-lexer`, at the end of this file,
-; turns the text into Tokens, and the grammar below parses the Tokens.
-; Only the lexer knows about whitespace, so the grammar never mentions it.
+; JSON parsing has two stages. First, `json-lexer` (the lexer at the end
+; of this file) splits the text into Tokens. Then the grammar below
+; parses the Tokens. Only the lexer knows about whitespace, so the
+; grammar never mentions it.
 ;
 ; VALUE, ARRAY, OBJECT and PAIR are that grammar, each with `json-lexer`
-; around it, so they take a String, or the Source `json-lexer` makes, or
-; work in any other grammar, of characters or of another lexer's Tokens.
-; Like any Token, the first takes the whitespace before it, and the
-; whitespace after the last is left to what comes next, which for
-; `parse` can be the end of the text. The grammar itself, over JSON's
-; Tokens alone, is provided by the `tokens` submodule.
+; around it. So each one takes a String or the Source that `json-lexer`
+; makes. Each one also works in any other grammar, over characters or
+; over the Tokens of another lexer. Like any Token, the first Token takes
+; the whitespace before it. The whitespace after the last Token goes to
+; the parser after it. For `parse`, that can be the end of the text. The
+; `tokens` submodule provides the grammar itself, over JSON Tokens only.
 
 (define-parser VALUE (with-lexer json-lexer JSON-VALUE))
 (define-parser ARRAY (with-lexer json-lexer JSON-ARRAY))
@@ -66,9 +68,9 @@
            JSON-PAIR))
 
 ; Parser
-; Each kind of value begins with its own kind of Token, so `alt` runs
-; only the parser for the kind the next Token is, rather than trying each
-; in turn.
+; Each kind of value begins with its own kind of Token. So `alt` runs
+; only the parser for the kind of the next Token. It does not try each
+; parser in turn.
 (define-parser JSON-VALUE
   (alt (tok 'null)
        (tok 'true)
@@ -105,15 +107,15 @@
 ; ----- Numbers and Strings -----
 ; -------------------------------
 
-; The lexer's rules for numbers and strings, written over characters.
+; The lexer rules for numbers and strings, written over characters.
 
 ; Parser
-; The value is the exact number the text names: the integer and fraction
-; digits as one integer, scaled by a power of 10. Building that power
-; exactly takes time and memory in proportion to the scale, so without a
-; cap a short text like 1e1000000000 could run out of memory. Beyond
-; `exact-scale`, the value is the nearest float instead, as
-; `string->jsexpr` would give, which RFC 8259 section 6 allows.
+; The value is the exact number that the text names: the integer and
+; fraction digits as one integer, scaled by a power of 10. To build that
+; power exactly takes time and memory in proportion to the scale. So
+; without a cap, a short text like 1e1000000000 can use all the memory.
+; Past `exact-scale`, the value is the nearest float, as `string->jsexpr`
+; gives. RFC 8259 section 6 permits this.
 (define-parser NUMBER
   (pmap (lambda (sign int frac exponent)
           (let ([digits (string-append int frac)]
@@ -136,15 +138,15 @@
              0)))
 
 ; Natural
-; The largest power of 10, up or down, that NUMBER scales an exact number
-; by. Past it, NUMBER produces a float.
+; The largest power of 10, up or down, by which NUMBER scales an exact
+; number. Past it, NUMBER produces a float.
 (define exact-scale 10000)
 
 ; String -> Natural
-; The value of a string of decimal digits. Adding up one digit at a time
-; is fastest for the short numbers JSON usually holds, but it multiplies
-; a growing number for every digit, so past 64 digits `string->number`
-; is faster.
+; The value of a string of decimal digits. To add one digit at a time is
+; fastest for the short numbers that JSON usually holds. But it
+; multiplies a larger number for each digit, so past 64 digits
+; `string->number` is faster.
 (define (digits->natural str)
   (if (<= (string-length str) 64)
       (for/fold ([n 0]) ([c (in-string str)])
@@ -156,9 +158,8 @@
 (define-parser DIGITS (span "0123456789"))
 
 ; Parser
-; Plain text is matched a run at a time with `span`, rather than a
-; character at a time, so a long string doesn't cost a parser step per
-; character.
+; `span` matches plain text one run at a time, not one character at a
+; time. So a long string does not cost one parser step per character.
 (define-parser STRING
   (pmap (lambda (open pieces close) (apply string-append pieces))
         (lit "\"")
@@ -166,12 +167,13 @@
         (lit "\"")))
 
 ; Parser
-; Matches an escape sequence, producing the decoded character as a
-; String. The backslash is matched once, and `alt` runs only the escape
-; that the letter after it begins, rather than trying each in turn.
+; Matches an escape sequence and produces the decoded character as a
+; String. The parser matches the backslash one time. Then `alt` runs only
+; the escape that the letter after it begins. It does not try each escape
+; in turn.
 (define-parser ESCAPE
   ; String String -> Parser
-  ; Matches the letter of an escape, producing the decoded character.
+  ; Matches the letter of an escape and produces the decoded character.
   (let ([escaped (lambda (letter char) (pmap (const char) (lit letter)))])
     (preceded (lit "\\")
               (alt (escaped "\"" "\"")
@@ -185,11 +187,11 @@
                    UNICODE-ESCAPE))))
 
 ; Parser
-; Matches the rest of a `\u` escape after its backslash, or of a UTF-16
-; surrogate pair of them, producing the character it names as a String.
-; A surrogate without its other half produces the replacement character
-; U+FFFD. The `u` is a `lit`, so `alt` can tell that a `\u` escape begins
-; with it.
+; Matches the rest of a `\u` escape after its backslash, or the rest of a
+; UTF-16 surrogate pair of them. Produces the character that it names as
+; a String. A surrogate (one half of a UTF-16 pair) without its other
+; half produces the replacement character U+FFFD. The `u` is a `lit`, so
+; `alt` can see that a `\u` escape begins with it.
 (define-parser UNICODE-ESCAPE
   (preceded (lit "u")
             (alt (pmap (lambda (high low)
@@ -207,10 +209,10 @@
                        CODE-UNIT))))
 
 ; Parser
-; Matches the four hexadecimal digits of a `\u` escape, producing the
-; UTF-16 code unit they name as a Natural. It has a Run of its own, since
-; `span` can't match a fixed number of characters, and fails where a
-; digit is missing, at the first character that isn't one.
+; Matches the four hexadecimal digits of a `\u` escape and produces the
+; UTF-16 code unit that they name as a Natural. It has its own Run,
+; because `span` cannot match a fixed number of characters. If a digit is
+; missing, it fails at the first character that is not a digit.
 (define CODE-UNIT
   (parser
    (lambda (in i)
@@ -223,7 +225,7 @@
                [else (fail in j)]))))))
 
 ; Char -> [Maybe Natural]
-; The value of `c` as a hexadecimal digit, or #f if it isn't one.
+; The value of `c` as a hexadecimal digit, or #f if it is not one.
 (define (hex-digit c)
   (cond [(char<=? #\0 c #\9) (- (char->integer c) (char->integer #\0))]
         [(char<=? #\a c #\f) (+ 10 (- (char->integer c) (char->integer #\a)))]
@@ -231,11 +233,11 @@
         [else #f]))
 
 ; Natural
-; A `\u` escape names a UTF-16 code unit, which only reaches U+FFFF. A
-; character from first-supplementary on, like U+1F600, takes two: a high
-; surrogate, then a low surrogate, as in `\uD83D\uDE00`. Its code point
-; minus first-supplementary has 20 bits, and each surrogate holds
-; surrogate-bits of them, the high surrogate the top half.
+; A `\u` escape names a UTF-16 code unit, which only goes up to U+FFFF.
+; A character from first-supplementary on, like U+1F600, takes two: a
+; high surrogate, then a low surrogate, as in `\uD83D\uDE00`. Its code
+; point minus first-supplementary has 20 bits. Each surrogate holds
+; surrogate-bits of them, and the high surrogate holds the top half.
 (define first-high-surrogate #xD800)
 (define last-high-surrogate #xDBFF)
 (define first-low-surrogate #xDC00)
@@ -253,7 +255,7 @@
 (define (surrogate? n) (<= first-high-surrogate n last-low-surrogate))
 
 ; Char -> Boolean
-; Whether the character can appear in a JSON string without an escape.
+; Whether the character can occur in a JSON string without an escape.
 (define (string-char? c)
   (not (or (char=? c #\") (char=? c #\\) (char<? c #\space))))
 
@@ -262,9 +264,10 @@
 ; -----------------
 
 ; Lexer
-; NUMBER and STRING are parsers over characters, so a number's Token
-; holds the Number, and a string's the decoded String. Unlike a parser,
-; a lexer is made when it's defined, so it comes after its rules.
+; NUMBER and STRING are parsers over characters. So the Token of a number
+; holds the Number, and the Token of a string holds the decoded String.
+; Unlike a parser, a lexer is made when it is defined. So it comes after
+; its rules.
 (define json-lexer
   (lexer #:skip " \t\n\r"
          ['begin-object (lit "{")]

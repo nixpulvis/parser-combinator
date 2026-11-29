@@ -26,36 +26,38 @@
 ; ----- Context Free Grammar Library -----
 ; ----------------------------------------
 
-; A Value is whatever a parser produces:
-; - `emp` produces its Value, '() unless it's given one
+; A Value is what a parser produces:
+; - `emp` produces its Value. If it is not given one, it produces '()
 ; - `lit`, `rx` and `span` produce the matched String
 ; - `skip` produces '()
-; - `pmap` produces whatever its function returns, given its parsers'
-;   Values
-; - `seq` produces the list of its parsers' Values
+; - `pmap` produces what its function returns when it gets the Values
+;   of its parsers
+; - `seq` produces the list of the Values of its parsers
 ; - `alt` produces the Value of the parser that matched
-; - `opt` produces its parser's Value, or its default if its parser
-;   fails, '() unless it's given one
-; - `star` and `plus` produce the list of their parser's Values
-; - `where` produces its parser's Value, when its condition is met
+; - `opt` produces the Value of its parser. If its parser fails, it
+;   produces its default, which is '() if it is not given one
+; - `star` and `plus` produce the list of the Values of their parser
+; - `where` produces the Value of its parser, if its condition is true
 ; - `unwrap`, `preceded`, and `terminated` produce the Value of the
-;   parser they don't skip
-; - `sep*` and `sep+` produce the list of their parser's Values,
-;   without the separators'
+;   parser that they do not drop
+; - `sep*` and `sep+` produce the list of the Values of their parser,
+;   without the Values of the separators
 
-; The library is in four parts. This one has the combinators, and the
-; rest are theirs to use:
-; - private/source.rkt has Inputs, and the Tokens a lexer finds in one
+; The library has four parts. This part has the combinators. The other
+; three parts are for the combinators to use:
+; - private/source.rkt has Inputs, and the Tokens that a lexer finds in one
 ; - private/parser.rkt has Parsers, their Matches, and their Starts
-; - private/error.rkt has Traces, which say why a parse failed
-; Each combinator below gives its parser a Run, which matches, and what
-; a Run can't do by failing where it's run: a Trace, or what it expects.
+; - private/error.rkt has Traces, which tell why a parse failed
+; Each combinator below gives its parser a Run, which matches. A Run
+; cannot tell why it fails. So the combinator also gives the parser a
+; Trace, or a list of what it expects. If it gives only that list, the
+; parser fails at the position where it was run.
 
-; Parsers that match from a position in their input, rather than from
-; the start of a copy of what's left of it. The combinators below are
-; made this way. A parser written with these works with them without
-; copying the input. Require them with
-; (require (submod parser-combinator/parse positions)).
+; These parsers match from a position in their input. They do not match
+; from the start of a copy of the rest of the input. The combinators
+; below work this way. A parser that you write with these works with the
+; combinators and does not copy the input. To use them, require
+; (submod parser-combinator/parse positions).
 (module positions racket/base
   (provide (struct-out result)
            (struct-out matched)
@@ -71,14 +73,15 @@
 
   ; Run -> Parser
   ; Run Name -> Parser
-  ; Makes a parser from a Run written by hand, with the name #f, or the
-  ; given one. Its Run reads the text with (input-text in), and passes
-  ; `in` on to `run` as it is, so it works in a grammar over Tokens as
-  ; well as one over characters. When it fails, it fails where it was
-  ; run, unless it says where with `fail`, as the library's parsers do.
-  ; Given a name, it's named in `parse`'s error when the parse fails
-  ; inside it, as one made with `define-parser` is. `alt` always tries
-  ; it, since it can't tell what such a parser begins with. Like
+  ; Makes a parser from a Run that you write. Its name is #f, or the
+  ; given name. Its Run reads the text with (input-text in), and gives
+  ; `in` to `run` with no change. So it works in a grammar over Tokens
+  ; and in a grammar over characters. If it fails, it fails at the
+  ; position where it was run, unless it gives the position with `fail`,
+  ; as the parsers of the library do. If it has a name and the parse
+  ; fails inside it, the error from `parse` names it, as for a parser
+  ; made with `define-parser`. `alt` always tries it, because `alt`
+  ; cannot tell which characters such a parser begins with. As with
   ; `define-parser`, it calls nothing to make its parser.
   (define-syntax parser
     (syntax-rules ()
@@ -90,10 +93,10 @@
          (parser-with-start r #f n #:trace (lambda (in i) (trace-run n r in i))))]))
 
   ; Input Natural -> 'error
-  ; Fails at position `i` of `in`, so that if the parse fails, and gets
-  ; no further than `i`, its error is reported there. It only produces
-  ; 'error, unless the failed parse is being explained, and a String has
-  ; nowhere to note it.
+  ; Fails at position `i` of `in`. So if the parse fails and gets no
+  ; further than `i`, the error shows that position. It only produces
+  ; 'error. The exception is when the failed parse is explained, and a
+  ; String input has no place to record the failure.
   (define (fail in i)
     (unless (input? in)
       (raise-argument-error 'fail "input?" 0 in i))
@@ -103,8 +106,9 @@
     'error)
 
   ; Symbol Input Any Natural Any ... -> Void
-  ; Raises an error for `who` unless `i`, its argument `n` of `args`, is
-  ; a position in the text of `in`, or just past its end.
+  ; Raises an error for `who` unless `i`, which is argument `n` of
+  ; `args`, is a position in the text of `in`, or the position after
+  ; its end.
   (define (check-position who in i n . args)
     (unless (exact-nonnegative-integer? i)
       (apply raise-argument-error who "exact-nonnegative-integer?" n args))
@@ -113,11 +117,12 @@
         (raise-range-error who "input" "" i s 0 (string-length s)))))
 
   ; Parser Input Natural -> Match
-  ; Runs `p` from position `i` of `in`, as the library's `run` does, but
-  ; checks its arguments, and takes any Input, not only a Source, so a
-  ; Run can be tried on text directly. A Source is run over as it is, so
-  ; while a Run that passes its own along is being explained, what `p`
-  ; finds is noted.
+  ; Runs `p` from position `i` of `in`, as the `run` of the library
+  ; does. But it also makes sure that its arguments are correct, and it
+  ; takes any Input, not only a Source. So you can try a Run on text
+  ; directly. It runs over a Source with no change. So while a Run
+  ; that gives its own Source to it is explained, what `p` finds is
+  ; recorded.
   (define (run-input p in i)
     (unless (parser? p)
       (raise-argument-error 'run "parser?" 0 p in i))
@@ -130,19 +135,22 @@
          "private/error.rkt")
 
 ; Symbol Any ... -> Void
-; Raises an error for `who` unless each of `ps` is a Parser, so a grammar
-; that uses something else fails when it's made, not when it runs.
+; Raises an error for `who` unless each of `ps` is a Parser. So if a
+; grammar uses something that is not a Parser, it fails when it is made,
+; not when it runs.
 (define (check-parsers who . ps)
   (for ([p (in-list ps)])
     (unless (parser? p)
       (raise-argument-error who "parser?" p))))
 
 ; Parser Input -> Value
-; The Value `p` produces from all of `x`. Otherwise it raises an error
-; saying what it found where the parse got furthest: where a parser
-; failed, or the match ended, whichever is furthest along. The error
-; also says what was expected there, and the innermost named parser that
-; the parse got there inside, which `p` is traced to find.
+; Returns the Value that `p` produces from all of `x`. If `p` does not
+; match all of `x`, it raises an error. The error tells what the parse
+; found at the furthest position that it got to. That position is where
+; a parser failed, or where the match ended, whichever is further. The
+; error also tells what was expected there. It also names the innermost
+; named parser that the parse was inside at that position. To find
+; these facts, it traces `p`.
 (define (parse p x)
   (check-parsers 'parse p)
   (let* ([in (new-source 'parse x)]
@@ -152,9 +160,10 @@
         (raise-parse-error 'parse p in m))))
 
 ; Source Match -> Boolean
-; Whether the match `m` ends the text of `in`. One that ends with a
-; `with-lexer` parser's is asked of its lexer too, so what that lexer
-; skips can end the text, as it can begin it.
+; Returns true if the match `m` ends the text of `in`. If the match
+; ends with the match of a `with-lexer` parser, it also asks the lexer
+; of that parser. So text that that lexer skips can end the text, as
+; it can begin the text.
 (define (at-end? in m)
   (let ([i (matched-end m)])
     (or (ends-text? in i)
@@ -163,27 +172,28 @@
                (ends-text? inner i))))))
 
 ; (once x expr)
-; The value of the variable `x`, which is #f until this first sets it to
-; the value of `expr`. A grammar refers to parsers that aren't defined
-; yet, and to itself, so some work has to wait until the whole grammar
-; exists: `define-parser` builds its body, and `alt` its table of which
-; alternatives to try for each character. Both do it with this, the
-; first time they run, and keep the result.
-; NOTE: Setting a variable gains 1.05x to 1.1x speed in the canada.json
-; bench, and 1.3x to 1.35x in the escapes bench, over forcing a promise
-; on every run.
+; Returns the value of the variable `x`. This value is #f until this
+; form sets it to the value of `expr` for the first time. A grammar
+; refers to parsers that are not defined yet, and to itself. So some
+; work must wait until the full grammar exists. `define-parser` builds
+; its body, and `alt` builds its table of the alternatives to try for
+; each character. Both use this form the first time they run, and keep
+; the result.
+; NOTE: Setting a variable makes the canada.json bench 1.05x to 1.1x
+; faster, and the escapes bench 1.3x to 1.35x faster, than forcing a
+; promise on each run.
 (define-syntax-rule (once x expr)
   (or x (begin (set! x expr) x)))
 
 ; (define-parser name body)
-; Defines `name` as the parser `body`, built the first time it's needed.
-; The parser is named `name`, so an error that says what was expected
-; names it, rather than what's in it.
-; NOTE: The definition makes functions, and calls none, so Racket's
-; compiler can tell that defining a parser does nothing else. Where it
-; can't tell, it checks every use a module makes of what it defines
-; further down, such as a function a grammar is written with. With a
-; call here, the escapes bench is 1.1x slower.
+; Defines `name` as the parser `body`. The parser is built the first
+; time that it is needed. The parser has the name `name`. So an
+; error that tells what was expected names it, and not its parts.
+; NOTE: The definition makes functions and calls none. So the Racket
+; compiler can tell that the definition of a parser does nothing else.
+; If the compiler cannot tell, it checks each use that a module makes of
+; a later definition, such as a function that a grammar uses. If this
+; form makes a call, the escapes bench is 1.1x slower.
 (define-syntax-rule (define-parser name body)
   (define name
     (let ([p #f]
@@ -201,13 +211,13 @@
                                      (lambda (in i) (trace (once p (build)) in i))
                                      in i))))))
 
-; The combinators from `emp` to `where` are the kernel. Each has its own
-; Run, and the speed is all in these. The ones after `where` are made
-; from the kernel's.
+; The combinators from `emp` to `where` are the kernel. Each one has its
+; own Run, and these Runs control the speed. The combinators after
+; `where` are made from the kernel combinators.
 
 ; -> Parser
 ; Value -> Parser
-; Matches without consuming anything, producing `v`.
+; Matches without consuming input, and produces `v`.
 (define (emp [v '()])
   (parser
    (lambda (in i)
@@ -215,7 +225,7 @@
    (start '() #t)))
 
 ; String -> Parser
-; Where it fails, it fails at the first character that isn't `str`'s.
+; If it fails, it fails at the first character that is not from `str`.
 (define (lit str)
   (let ([len (string-length str)]
         [labels (list (format "~s" str))])
@@ -232,10 +242,10 @@
 
 ; (compare str (in i) same (j) differs) : [Source Natural -> Any]
 ; Makes a function that compares `str` with the text of `in` from
-; position `i`, and evaluates `same` if all of `str` is there, or else
-; `differs`, with `j` the position of the first character that isn't
-; `str`'s. It makes `lit`'s Run, and its Trace, which says where that
-; is.
+; position `i`. If all of `str` is there, it evaluates `same`. If not,
+; it evaluates `differs`, with `j` as the position of the first
+; character that is not from `str`. It makes the Run of `lit`, and its
+; Trace, which gives that position.
 (define-syntax-rule (compare str (in i) same (j) differs)
   (let ([len (string-length str)])
     (lambda (in i)
@@ -263,10 +273,11 @@
              'error))))))
 
 ; (or/c [Char -> Any] String) -> Parser
-; Matches the longest run of one or more characters that `ok?` accepts,
-; or, given a String, that are in it. Unlike `rx`, it has no fixed cost
-; per match, so it suits runs that are often short, like whitespace.
-; Given a String, it expects one of its characters.
+; Matches the longest run of one or more characters that `ok?` accepts.
+; If `ok?` is a String, it matches characters that are in the String.
+; Unlike `rx`, it has no fixed cost for each match. So it is good for
+; runs that are frequently short, such as whitespace. If `ok?` is a
+; String, the parser expects one of its characters.
 (define (span ok?)
   (parser
    (scan ok? (in s i j)
@@ -280,7 +291,7 @@
 
 ; (or/c [Char -> Any] String) -> Parser
 ; Like `span`, but matches zero or more characters, and produces '()
-; rather than copying them, for text a grammar only skips over.
+; and does not copy them. Use it for text that a grammar skips.
 (define (skip ok?)
   (parser
    (scan ok? (in s i j)
@@ -288,12 +299,12 @@
    (and (string? ok?) (start (string->list ok?) #t))))
 
 ; (scan ok? (in s i j) body) : Run
-; Makes a Run that finds where the run of characters that `ok?` accepts,
-; or that are in it, ends, from position `i` of the text `s` of `in`,
-; and then evaluates `body` with that position as `j`. Given a String,
-; its ASCII characters are looked up in a table. The loop is written out
-; in each Run, not called, so a Run that skips nothing costs no more than
-; a check.
+; Makes a Run that finds the end of the run of characters that `ok?`
+; accepts, or that are in `ok?` if it is a String. It starts from
+; position `i` of the text `s` of `in`. Then it evaluates `body` with
+; that end position as `j`. If `ok?` is a String, the Run finds its
+; ASCII characters in a table. Each Run contains the loop and does not
+; call it. So a Run that skips no text costs no more than a check.
 (define-syntax-rule (scan ok? (in s i j) body)
   (if (string? ok?)
       (let-values ([(ascii others) (char-table ok?)])
@@ -316,19 +327,20 @@
           body))))
 
 ; String -> (values [Vectorof Boolean] [Listof Char])
-; A table of which ASCII characters are in `str`, and its other
-; characters.
+; Returns a table of the ASCII characters that are in `str`, and a list
+; of the other characters of `str`.
 (define (char-table str)
   (let ([cs (string->list str)])
     (values (build-vector 128 (lambda (n) (and (memv (integer->char n) cs) #t)))
             (filter (lambda (c) (>= (char->integer c) 128)) cs))))
 
 ; (Value ... -> Value) Parser Parser ... -> Parser
-; Runs the parsers in order, each from where the last one's match ended,
-; and produces `f` of their Values, one argument per parser, as `map`
-; calls its function with one element per list. With one parser, it
-; converts that parser's Value. Unless `f` accepts that many arguments,
-; it raises an error when the parser is made, before any input is parsed.
+; Runs the parsers in order. Each parser starts where the match of the
+; previous parser ended. It produces `f` applied to their Values, with
+; one argument for each parser, as `map` calls its function with one
+; element from each list. If there is one parser, it converts the Value
+; of that parser. If `f` does not accept that number of arguments, it
+; raises an error when the parser is made, before it parses any input.
 (define (pmap f p . ps)
   (apply check-parsers 'pmap p ps)
   (let* ([ps (cons p ps)] [n (length ps)])
@@ -339,9 +351,9 @@
             #:trace (lambda (in i) (trace-all f ps in i)))))
 
 ; [Listof Parser] -> Start
-; A sequence can begin with what its first parser can, and, if that one
-; can match without consuming anything, with what the next one can, and
-; so on.
+; A sequence can begin with what its first parser can begin with. If
+; that parser can match without consuming input, the sequence can also
+; begin with what the next parser can begin with, and so on.
 (define (seq-start ps)
   (if (null? ps)
       (start '() #t)
@@ -349,27 +361,29 @@
                   (lambda () (seq-start (cdr ps))))))
 
 ; Natural
-; The most parsers `all-of` writes a Run out for, with `steps`. Longer
-; sequences use its loop. A written-out Run costs nothing to pick, since
-; `all-of` picks it once, when the parser is made, but each one adds to
-; the compiled code. Every sequence in the JSON grammar is shorter than
-; that. The tests run every length up to 20, so they cover the loop as
-; long as this stays below that.
+; The largest number of parsers for which `all-of` writes out a Run with
+; `steps`. Longer sequences use the loop. A written-out Run costs
+; nothing to select, because `all-of` selects it one time, when the
+; parser is made. But each one makes the compiled code larger. Each
+; sequence in the JSON grammar is shorter than this number. The tests
+; run each length up to 20. So they test the loop while this number
+; stays less than 20.
 (define-for-syntax written-out 6)
 
 ; (Value ... -> Value) [Listof Parser] -> Run
-; Matches all of `ps`, in order, each from where the last one's match
-; ended, and calls `build` with their Values. It fails if any of them
-; does. Its Match ends with the `lexed` Match its parsers' end with, if
-; any, which it keeps as `tail`.
+; Matches all of `ps` in order. Each parser starts where the match of
+; the previous parser ended. Then it calls `build` with their Values. If
+; one of them fails, it fails. Its Match ends with the `lexed` Match
+; that its parsers end with, if there is one. It keeps that Match as
+; `tail`.
 ;
-; The loop at the end does this for any number of parsers, but it
-; collects the Values in a list, then reverses it and applies `build` to
-; it, which allocates a list for every match. Most sequences are short,
-; so for up to `written-out` parsers `all-of` instead uses a Run written
-; for that number. That Run keeps each Value in a variable of its own and
-; calls `build` with them as plain arguments, so a match allocates no
-; list.
+; The loop at the end does this for any number of parsers. But it
+; collects the Values in a list, reverses the list, and applies `build`
+; to it. So it allocates a list for each match. Most sequences are
+; short. So for up to `written-out` parsers, `all-of` uses a Run
+; written for that number of parsers. That Run keeps each Value in its
+; own variable and calls `build` with them as plain arguments. So a
+; match allocates no list.
 (define (all-of build ps)
   (or (written-out-run build ps)
       (lambda (in i)
@@ -386,10 +400,10 @@
                             (lexed-after tail i m j))))))))))
 
 ; (written-out-run build ps) : (or/c Run #f)
-; The Run that `steps` writes out for as many parsers as `ps` has, or #f
-; when it has more than `written-out`. It expands to a `match` with a
-; case for each number of parsers from 1 to `written-out`, so for
-; `written-out` 2 it's
+; Returns the Run that `steps` writes out for the number of parsers in
+; `ps`. If `ps` has more than `written-out` parsers, it returns #f. It
+; expands to a `match` with a case for each number of parsers from 1 to
+; `written-out`. For example, if `written-out` is 2, it expands to
 ;
 ;   (match ps
 ;     [(list p1) (lambda (in i) (steps in i #f build () (p1)))]
@@ -409,13 +423,13 @@
            [_ #f]))]))
 
 ; (steps in i tail build (v ...) (p ...)) : Match
-; Writes out the body of one of `all-of`'s Runs. It runs each `p` in
-; order, the first from position `i` of `in`, and fails as soon as one
-; does. Otherwise it calls `build` with the Values `v ...` followed by
-; the Values of the `p`s, and ends where the last `p` ended, with
-; `tail`, the `lexed` Match the `p`s so far end with, or #f. `all-of`
-; starts it with no `v`s and no `tail`, and each step adds a `v`. For
-; example, (steps in i #f build () (a b)) expands to
+; Writes out the body of one of the Runs of `all-of`. It runs each `p`
+; in order, the first from position `i` of `in`. If one `p` fails, it
+; fails immediately. If not, it calls `build` with the Values `v ...`
+; and then the Values of the `p`s. It ends where the last `p` ended. Its
+; `tail` is the `lexed` Match that the `p`s until now end with, or #f.
+; `all-of` starts it with no `v`s and no `tail`, and each step adds a
+; `v`. For example, (steps in i #f build () (a b)) expands to
 ;
 ;   (let ([m (run a in i)])
 ;     (if (symbol? m)
@@ -429,10 +443,11 @@
 ;                               (build x x2)
 ;                               j2)))))))
 ;
-; Each step's `x`, `j` and `m` are new variables, which `syntax-rules`
-; keeps apart, so no step's Value hides an earlier one's. They're
-; written `x2`, `j2` and `m2` above to show that. It's a macro only so
-; the written-out Runs don't have to be written by hand.
+; The `x`, `j` and `m` of each step are new variables. `syntax-rules`
+; keeps them separate. So the Value of a step does not hide the Value
+; of an earlier step. Above, they have the names `x2`, `j2` and `m2` to
+; show this. It is a macro only so that you do not write the
+; written-out Runs by hand.
 (define-syntax steps
   (syntax-rules ()
     [(_ in i tail build (v ...) ())
@@ -446,9 +461,10 @@
 
 ; Parser ... -> Parser
 ; Tries each parser in order, from the same position, and matches what
-; the first one to match does. It skips the parsers whose Start says
-; they can't match the next character, or the next Token, so when each
-; alternative begins with its own, it runs only one of them.
+; the first parser that matches matches. It does not try a parser if its
+; Start shows that it cannot match the next character or the next
+; Token. So if each alternative begins with a different character or
+; Token, it runs only one of them.
 (define (alt . ps)
   (apply check-parsers 'alt ps)
   (let ([choose #f])
@@ -459,12 +475,12 @@
      #:trace (lambda (in i) (trace-first ps in i)))))
 
 ; [Listof Parser] -> [Source Natural -> Run]
-; Picks the Run that tries just the parsers in `ps` that could match from
-; position `i` of `in`. Whether it goes by the next character or the
-; next Token is decided once, from the Starts: by the Token if any of
-; `ps` begins with one, and otherwise by the character, whatever the
-; Source's lexer, since parsers over characters match the same text
-; either way.
+; Selects the Run that tries only the parsers in `ps` that can match
+; from position `i` of `in`. It decides one time, from the Starts, to
+; select by the next character or by the next Token. If one of `ps`
+; begins with a Token, it selects by the Token. If not, it selects by
+; the character, for any lexer of the Source. This is correct because
+; parsers over characters match the same text in both cases.
 (define (chooser ps)
   (let* ([sts (map start-of ps)]
          [firsts (remove-duplicates
@@ -474,8 +490,8 @@
         (char-chooser ps sts firsts))))
 
 ; [Listof Parser] [Listof Start] [Listof Char] -> [Source Natural -> Run]
-; Picks by the next character. A Run for each ASCII character is kept in
-; a vector, and for other characters in a hash.
+; Selects by the next character. It keeps a Run for each ASCII character
+; in a vector, and a Run for each other character in a hash.
 (define (char-chooser ps sts chars)
   (let* (; [Maybe Char] -> Run
          [for-char
@@ -502,11 +518,12 @@
             otherwise)))))
 
 ; [Listof Parser] [Listof Start] [Listof (or/c Char Symbol)] -> [Source Natural -> Run]
-; Picks by the kind of the next Token, with a Run for each kind kept in
-; an association list. A parser that begins with a character, like
-; `lit`, can be mixed with Tokens. Whether it matches depends on the
-; character there, not the Token, so it's always tried.
-; NOTE: An `alt` has few kinds, and for the seven of JSON's values,
+; Selects by the kind of the next Token. It keeps a Run for each kind in
+; an association list. You can mix a parser that begins with a
+; character, such as `lit`, with Tokens. Whether it matches depends on
+; the character at that position, not the Token. So it always tries
+; that parser.
+; NOTE: An `alt` has few kinds. For the seven kinds of JSON values,
 ; `assq` is 2 to 3 times as fast as `hash-ref` of a `hasheq`.
 (define (kind-chooser ps sts firsts)
   (let* (; [Maybe Symbol] -> Run
@@ -526,8 +543,8 @@
         (if chosen (cdr chosen) otherwise)))))
 
 ; [Listof Parser] -> Run
-; Matches what the first of `ps` to match does. With none, it fails, as
-; `alt` does where no alternative can begin.
+; Matches what the first of `ps` that matches matches. If `ps` is empty,
+; it fails, as `alt` does where no alternative can begin.
 (define (first-of ps)
   (cond [(null? ps) (lambda (in i) 'error)]
         [(null? (cdr ps)) (parser-run (car ps))]
@@ -539,16 +556,17 @@
                         (if (symbol? m) (loop (cdr ps)) m)))))]))
 
 ; [Listof Parser] -> Start
-; Alternatives can begin with what any of them can.
+; A choice of alternatives can begin with what one of them can begin with.
 (define (alt-start ps)
   (for/fold ([st (start '() #f)]) ([p (in-list ps)])
     (start-or st (start-of p))))
 
 ; Parser -> Parser
-; Stops when `p` fails, or matches without consuming input, which would
-; otherwise repeat forever. The matches are collected in a loop, so a
-; long repetition doesn't nest a parser call per match. Its Match ends
-; with its last one, `tail`, so it's `lexed` if that is.
+; Stops when `p` fails, or when `p` matches without consuming input,
+; because then it repeats forever. It collects the matches in a loop.
+; So a long repetition does not nest one parser call for each match.
+; Its Match ends with its last Match, `tail`. So its Match is `lexed`
+; if `tail` is `lexed`.
 (define (star p)
   (check-parsers 'star p)
   (parser
@@ -562,7 +580,7 @@
    #:trace (lambda (in i) (trace-many p in i))))
 
 ; [Value -> Any] Parser -> Parser
-; Matches what `p` matches, but only when `ok?` accepts its Value.
+; Matches what `p` matches, but only if `ok?` accepts its Value.
 (define (where ok? p)
   (check-parsers 'where p)
   (parser
@@ -574,7 +592,7 @@
    (lambda () (start-of p))
    #:trace (lambda (in i) (trace-where ok? p in i))))
 
-; The combinators below are made from the kernel's.
+; The combinators below are made from the kernel combinators.
 
 ; Parser Parser ... -> Parser
 ; Runs the parsers in order, as `pmap` does, and produces the list of
@@ -585,7 +603,8 @@
 
 ; Parser -> Parser
 ; Parser Value -> Parser
-; Matches what `p` matches, or else nothing, producing `default`.
+; Matches what `p` matches. If `p` fails, it matches nothing and
+; produces `default`.
 (define (opt p [default '()])
   (check-parsers 'opt p)
   (alt p (emp default)))
@@ -601,27 +620,27 @@
   (pmap (lambda (l b r) b) left body right))
 
 ; Parser Parser -> Parser
-; Matches `skipped` and then `p`, producing `p`'s Value.
+; Matches `skipped` and then `p`, and produces the Value of `p`.
 (define (preceded skipped p)
   (check-parsers 'preceded skipped p)
   (pmap (lambda (_ v) v) skipped p))
 
 ; Parser Parser -> Parser
-; Matches `p` and then `skipped`, producing `p`'s Value.
+; Matches `p` and then `skipped`, and produces the Value of `p`.
 (define (terminated p skipped)
   (check-parsers 'terminated p skipped)
   (pmap (lambda (v _) v) p skipped))
 
 ; Parser Parser -> Parser
-; Matches one or more `p`s with a `sep` between each, producing the
-; list of the `p`s' Values.
+; Matches one or more `p`s with a `sep` between each pair, and produces
+; the list of the Values of the `p`s.
 (define (sep+ p sep)
   (check-parsers 'sep+ p sep)
   (pmap cons p (star (preceded sep p))))
 
 ; Parser Parser -> Parser
-; Matches zero or more `p`s with a `sep` between each, as `sep+`
-; does, or else nothing, producing '().
+; Matches zero or more `p`s with a `sep` between each pair, as `sep+`
+; does. If there is no `p`, it matches nothing and produces '().
 (define (sep* p sep)
   (check-parsers 'sep* p sep)
   (opt (sep+ p sep)))

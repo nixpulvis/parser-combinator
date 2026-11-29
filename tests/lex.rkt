@@ -9,8 +9,8 @@
          (only-in "../private/error.rkt" line+column)
          (prefix-in positions: (only-in (submod "../parse.rkt" positions) parser run)))
 
-; These use json.rkt's lexer and its grammar over Tokens, and its NUMBER
-; and STRING as parsers over characters to mix with them.
+; These tests use the lexer of json.rkt and its grammar over Tokens. They
+; mix in its NUMBER and STRING as parsers over characters.
 
 ; line+column tests
 (check-equal? (call-with-values (λ () (line+column "ab\ncd" 0)) list) '(1 1))
@@ -36,30 +36,31 @@
                 (list (result-value r) (tokens json-lexer (input-text (result-remaining r)))))
               (list 1 (list (token 'number 2 1 2))))
 
-; Rules are tried in order, and the first to match wins, not the longest,
-; so a keyword's rule splits an identifier that begins with it.
+; The lexer tries rules in order, and the first to match wins, not the
+; longest. So the rule for a keyword splits an identifier that begins
+; with it.
 (define keyword-lexer
   (lexer #:skip (skip " ")
          ['if (lit "if")]
          ['ident (span "abcdefghijklmnopqrstuvwxyz")]))
 (check-equal? (map token-kind (tokens keyword-lexer "if iffy x"))
               '(if if ident ident))
-; Lexing keywords as identifiers, and matching them with `tok`'s value,
-; avoids that.
+; To lex keywords as identifiers, and match them with the value of
+; `tok`, prevents that.
 (define ident-lexer
   (lexer #:skip " "
          ['ident (span "abcdefghijklmnopqrstuvwxyz")]))
 (check-equal? (parse (seq (tok 'ident "if") (tok 'ident) (tok 'ident))
                      (ident-lexer "if iffy x"))
               '("if" "iffy" "x"))
-; Where its value isn't the one there, the error says the value expected.
+; If its value is not the one there, the error says the expected value.
 (check-exn #rx"^parse: unexpected ident at line 1, column 1\n  expected: ident \"if\"$"
            (λ () (parse (seq (tok 'ident "if") (tok 'ident))
                         (ident-lexer "iffy x"))))
 ; A kind is a symbol.
 (check-exn exn:fail:contract? (λ () (tok "ident")))
 (check-exn exn:fail:contract? (λ () (tok "ident" "if")))
-; Any symbol can be a kind, even one that reads like the end of the text.
+; Any symbol can be a kind, also one that reads like the end of the text.
 (define eof-lexer
   (lexer #:skip " "
          ['eof (lit "end")]
@@ -73,10 +74,10 @@
 (check-equal? (map token-kind (tokens a-lexer "aa")) '(a a))
 (check-exn #rx"tokens: unexpected text \" a\" at line 1, column 2"
            (λ () (tokens a-lexer "a a")))
-; A rule's kind is a symbol, written as for `tok`.
+; The kind of a rule is a symbol, written as for `tok`.
 (check-exn exn:fail:contract? (λ () (lexer ["a" (lit "a")])))
 
-; The grammar never sees whitespace, so a lexer that also drops comments
+; The grammar never sees whitespace. So a lexer that also drops comments
 ; parses JSON with comments with the same grammar.
 (define jsonc-lexer
   (lexer #:skip (star (alt (span " \t\n\r")
@@ -95,7 +96,7 @@
 (check-equal? (parse JSON-VALUE (jsonc-lexer "// a list\n[1, // one\n 2]\n// done"))
               '(1 2))
 
-; Given a String, a lexer skips its characters, ASCII or not.
+; If the skip is a String, a lexer skips its characters, ASCII or not.
 (define nbsp-lexer
   (lexer #:skip "  "
          ['comma (lit ",")]
@@ -105,23 +106,24 @@
 
 ; Mixing tests
 ; Character parsers work in a grammar over Tokens, from the same
-; positions. They match exactly what's there, so unlike a Token, they
-; don't skip whitespace before themselves.
+; positions. They match only what is there. So unlike a Token, they do
+; not skip whitespace before them.
 (define ADDRESS (seq (tok 'ident) (lit "@") (tok 'ident)))
 (check-equal? (parse ADDRESS (ident-lexer "a@b")) '("a" "@" "b"))
 (check-equal? (parse ADDRESS (ident-lexer " a@ b ")) '("a" "@" "b"))
-; A character parser's failure counts toward where the parse got
-; furthest, so it's reported there, at what comes next.
+; The failure of a character parser counts toward the furthest point of
+; the parse. So the error is there, at what comes next.
 (check-exn #rx"unexpected text \"@b\" at line 1, column 3"
            (λ () (parse ADDRESS (ident-lexer "a @b"))))
-; alt tries a character parser whatever the next Token is, even where
-; no Token begins.
+; alt tries a character parser for any next Token, also where no Token
+; begins.
 (check-equal? (parse (star (alt (tok 'ident) (lit "#"))) (ident-lexer "a#b#"))
               '("a" "#" "b" "#"))
-; json.rkt's STRING is a character parser, so it works over Tokens too.
+; The STRING of json.rkt is a character parser, so it also works over
+; Tokens.
 (check-equal? (parse (seq (tok 'ident) (lit ":") STRING) (ident-lexer "k:\"\\u0041\""))
               '("k" ":" "A"))
-; And a parser with a Run written by hand, which reads the text with
+; So does a parser with a Run written by hand. It reads the text with
 ; input-text and passes its Input on to run, so Tokens work inside it.
 (define (twice p)
   (parser (lambda (in i)
@@ -142,46 +144,48 @@
                   'error)))))
 (check-equal? (parse (seq (tok 'ident) AT-RUN (tok 'ident)) (ident-lexer "a@b"))
               '("a" "@" "b"))
-; A grammar over Tokens raises an error given a string.
+; If a grammar over Tokens gets a string, it raises an error.
 (check-exn #rx"^tok: input was not made by a lexer$" (λ () (parse JSON-VALUE "null")))
 (check-exn #rx"^tok: input was not made by a lexer$" (λ () ((tok 'ident) "a")))
-; A lexer is one `lexer` made, and anything else is caught when it's used.
+; A lexer is a value that `lexer` made. Anything else is caught when it
+; is used.
 (check-exn exn:fail:contract? (λ () (with-lexer (λ (s) 'oops) (lit "a"))))
 (check-exn exn:fail:contract? (λ () (tokens (λ (s) s) "a")))
 (check-true (lexer? json-lexer))
-; with-lexer goes the other way: a grammar over characters uses one over
-; Tokens for part of its text.
+; with-lexer goes the other way: a grammar over characters uses a
+; grammar over Tokens for part of its text.
 (define SETTING
   (seq (span "abcdefghijklmnopqrstuvwxyz") (lit "=") (with-lexer json-lexer JSON-VALUE)))
 (check-equal? (parse SETTING "a=[1, {\"b\" : null} ]") '("a" "=" (1 #hasheq((b . null)))))
 (check-exn exn:fail? (λ () (parse SETTING "a =[1]")))
-; What its lexer skips belongs to the Token after it, so the whitespace
-; after the match is left to the grammar around it.
+; What its lexer skips belongs to the Token after it. So the whitespace
+; after the match goes to the grammar around it.
 (check-equal? (parse (seq SETTING (lit " ;")) "a=[1] ;") '(("a" "=" (1)) " ;"))
 (check-exn #rx"unexpected text \" ;\" at line 1, column 6"
            (λ () (parse (seq SETTING (lit ";")) "a=[1] ;")))
-; Where the grammar around it fails at that whitespace, the error says
-; what's there, though the lexer would skip it to say what follows.
+; If the grammar around it fails at that whitespace, the error says what
+; is there. It does not skip it as the lexer does to say what follows.
 (define LIST (with-lexer json-lexer (sep+ JSON-VALUE (tok 'value-separator))))
 (check-exn #rx"^parse: unexpected text \" ;\" at line 1, column 7\n"
            (λ () (parse (seq (lit "a=") LIST (lit ";")) "a=1, 2 ;")))
-; That goes for whitespace before the end of the text too, so a grammar
-; that ends each value with a newline takes the last one itself.
+; This is also true for whitespace before the end of the text. So a
+; grammar that ends each value with a newline takes the last one itself.
 (check-equal? (parse (seq VALUE (lit "\n")) "1\n") '(1 "\n"))
 (check-equal? (parse (star (terminated SETTING (lit "\n"))) "a=1\nb=[1,\n2]\n")
               '(("a" "=" 1) ("b" "=" (1 2))))
 (check-exn #rx"^parse: unexpected text \" \" at line 1, column 7\n  expected: value-separator or \";\"$"
            (λ () (parse (seq (lit "a=") LIST (lit ";")) "a=1, 2 ")))
-; To parse, the end of the text is a Token of the lexer whose parser
-; matched last, so what it skips can end the text, as it can begin it.
+; For parse, the end of the text is a Token of the lexer whose parser
+; matched last. So what that lexer skips can end the text, as it can
+; begin it.
 (check-equal? (parse SETTING "a=[1] \n") '("a" "=" (1)))
 (check-equal? (parse LIST " 1, 2 ") '(1 2))
-; Not after a match that ends with characters.
+; This is not true after a match that ends with characters.
 (check-exn #rx"^parse: unexpected text \" \" at line 1, column 3\n  expected: end of input$"
            (λ () (parse (seq VALUE (lit ";")) "1; ")))
-; Nor after one that's dropped: where what follows it fails, `where`
-; rejects it, or a Run written by hand that ran it fails, and the text
-; is matched by characters instead.
+; It is also not true after a match that is dropped. A match is dropped
+; if what follows it fails, if `where` rejects it, or if a Run written by
+; hand that ran it fails. Then characters match the text.
 (check-exn #rx"^parse: unexpected text \" \" at line 1, column 2\n"
            (λ () (parse (alt (seq VALUE (lit "!")) (lit "1")) "1 ")))
 (check-exn #rx"^parse: unexpected text \" \" at line 1, column 2\n"
@@ -193,21 +197,21 @@
 (check-equal? (parse (seq VALUE (opt (lit "!"))) "1 ") '(1 ()))
 (check-equal? (parse (alt (seq VALUE (lit "!")) VALUE) "1 ") 1)
 (check-equal? (parse (seq VALUE (opt (seq (lit ",") VALUE (lit "!")))) "1 ") '(1 ()))
-; What follows such a match that isn't the end is said as that lexer
-; sees it.
+; If what follows such a match is not the end, the error says it as that
+; lexer sees it.
 (check-exn #rx"^parse: unexpected text \"x\" at line 1, column 6\n  expected: value-separator or end of input$"
            (λ () (parse LIST "1, 2 x")))
-; Where the parse got furthest in the grammar over Tokens, the error says
+; If the parse got furthest in the grammar over Tokens, the error says
 ; it in Tokens.
 (check-exn #rx"unexpected number at line 1, column 6"
            (λ () (parse SETTING "a=[1 2]")))
-; Or a grammar over Tokens uses another lexer's.
+; Also, a grammar over Tokens can use the Tokens of another lexer.
 (check-equal? (parse (seq (tok 'ident) (with-lexer json-lexer JSON-VALUE)) (ident-lexer "x [1, 2]"))
               '("x" (1 2)))
-; JSON's VALUE brings json-lexer with it, so it works in any grammar.
+; The JSON VALUE brings json-lexer with it, so it works in any grammar.
 (check-equal? (parse (seq (lit "a=") VALUE (lit ";")) "a= [1];") '("a=" (1) ";"))
 (check-equal? (parse (seq (tok 'ident) VALUE) (ident-lexer "x [1]")) '("x" (1)))
-; The same goes under repetition, and a parser applied to its input
+; This is also true under repetition. A parser applied to its input
 ; leaves the whitespace after its match in what remains.
 (check-equal? (parse (star VALUE) "1 2 3 ") '(1 2 3))
 (check-equal? (result-remaining (VALUE "1 ")) " ")
@@ -217,17 +221,17 @@
 (check-equal? VALUE-MATCH (matched 1 1))
 (check-equal? (format "~v ~s ~a" VALUE-MATCH VALUE-MATCH VALUE-MATCH)
               (format "~v ~s ~a" (matched 1 1) (matched 1 1) (matched 1 1)))
-; A Run that produces that Match as it is ends with that parser's match,
-; so what its lexer skips can end the text.
+; A Run that produces that Match unchanged ends with the match of that
+; parser. So what its lexer skips can end the text.
 (define VALUE-AS-IT-IS
   (positions:parser (lambda (in i) (positions:run VALUE in i))))
 (check-equal? (parse VALUE-AS-IT-IS "1 ") 1)
-; Where a match ends before whitespace that the grammar around it
-; doesn't take, the error says it as that grammar has it.
+; If a match ends before whitespace that the grammar around it does not
+; take, the error says it as that grammar sees it.
 (check-exn #rx"^parse: unexpected text \"  \" at line 1, column 1\n  expected: VALUE or end of input$"
            (λ () (parse (opt VALUE) "  ")))
-; What a lexer made can be parsed again, and how far an earlier parse
-; of it got doesn't count toward a later one.
+; You can parse again what a lexer made. How far an earlier parse of it
+; got does not count toward a later one.
 (define parsed-twice (json-lexer "[1, 2]"))
 (check-equal? (parse VALUE parsed-twice) '(1 2))
 (check-exn #rx"^parse: unexpected begin-array at line 1, column 1\n  expected: number$"

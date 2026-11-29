@@ -24,20 +24,22 @@
 ; ----- Explaining Errors -----
 ; ----------------------------
 
-; A failed parse says what it found where it got furthest, what was
-; expected there, and the named parser it was inside. A Run knows none
-; of that: it matches or it doesn't. So a parse that failed is run
-; again, from the start, by its parsers' Traces. A Trace matches what
-; its parser's Run does, and also produces the Failure that got furthest
-; on the way, made from its parsers' Failures. Only a failed parse pays
-; for it, and a parse that matches is never traced.
+; A failed parse tells what it found at the furthest position that it
+; got to. It also tells what was expected there, and the named parser
+; that it was inside. A Run does not know these facts. It only matches
+; or fails. So the Traces of its parsers run a failed parse again,
+; from the start. A Trace matches what the Run of its parser matches.
+; It also produces the Failure that got furthest during the run, made
+; from the Failures of its parsers. Only a failed parse has this cost.
+; A parse that matches is never traced.
 
 ; A Failure is one of:
 ; - #f, when nothing failed
 ; - (failure Natural Source [Listof Label] (or/c Symbol #f))
-;   the furthest position a parser failed at, the Source it failed in,
-;   the Labels of what was expected there, and the name of the innermost
-;   named parser that the parse got there inside, or #f
+;   the furthest position where a parser failed, the Source that it
+;   failed in, the Labels of what was expected there, and the name of
+;   the innermost named parser that the parse was inside at that
+;   position, or #f
 (struct failure (at source expected inside))
 
 ; A Label is one of:
@@ -46,24 +48,26 @@
 ; - `end-kind`, the end of the text
 
 ; A Trace is a [Source Natural -> (values Match Failure)]
-; the Match of its parser's Run from the position, and the Failure that
-; got furthest as it ran, whether it matched or not: `star` matches up
-; to where its parser stops matching, and what stopped it is often
-; what's wrong with the text. A Trace that doesn't match has a Failure.
-; Its Match needn't be `lexed`, which `parse` has from the Run.
+; It produces the Match of the Run of its parser from the position. It
+; also produces the Failure that got furthest during the run, if it
+; matched or not. For example, `star` matches up to where its parser
+; stops matching, and the cause of that stop is frequently the error in
+; the text. A Trace that does not match has a Failure. Its Match does
+; not have to be `lexed`, because `parse` gets that from the Run.
 
 ; Source Natural [Listof Label] -> (values 'error Failure)
-; What a Trace produces for a parser that fails at position `i` of
-; `in`, where it expected `labels`.
+; Returns what a Trace produces for a parser that fails at position `i`
+; of `in`, where it expected `labels`.
 (define (failed in i labels)
   (values 'error (failure i in labels #f)))
 
 ; Failure Failure -> Failure
-; Whichever got further, of `a` and then `b`. Where they got as far as
-; each other, both were expected there, and the parse got there first
-; as `a` did, so inside what `a` was. It's said as the Source inside the
-; fewest lexers has it, since an inner lexer would skip what's there
-; before saying what follows.
+; Returns the Failure that got further, `a` or `b`. If both got to the
+; same position, both were expected there. The parse got there first as
+; `a` did, so it was inside what `a` was inside. The Failure tells the
+; position as the Source inside the fewest lexers sees it. This is
+; because an inner lexer skips the text there before it tells what
+; comes next.
 (define (further a b)
   (cond [(not a) b]
         [(not b) a]
@@ -79,7 +83,7 @@
 
 ; Parser Source Natural -> (values Match Failure)
 ; Traces `p` from position `i` of `in`. A parser with no Trace fails
-; only where it's run, expecting what it says it expects.
+; only where it is run, and expects what it says it expects.
 (define (trace p in i)
   (let ([t (parser-trace p)])
     (if t
@@ -89,13 +93,13 @@
               (failed in i (parser-expects p))
               (values m #f))))))
 
-; The Traces of the kernel's combinators, in parse.rkt, each of which
-; matches as its Run does, without the Run's shortcuts. A combinator
-; gives its parser one of these with its own parts, as a function of the
-; Source and position that are left.
+; These are the Traces of the kernel combinators in parse.rkt. Each one
+; matches as its Run does, without the shortcuts of the Run. A
+; combinator gives its parser one of these with its own parts, as a
+; function of the Source and the position.
 
 ; (Value ... -> Value) [Listof Parser] Source Natural -> (values Match Failure)
-; Of `pmap`, which matches all of `ps` in order.
+; The Trace of `pmap`, which matches all of `ps` in order.
 (define (trace-all build ps in i)
   (let loop ([ps ps] [i i] [vs '()] [f #f])
     (if (null? ps)
@@ -107,9 +111,9 @@
               (loop (cdr ps) (matched-end m) (cons (matched-value m) vs) f))))))
 
 ; [Listof Parser] Source Natural -> (values Match Failure)
-; Of `alt`, which matches the first of `ps` to match. It tries them
-; all, where the Run skips those that can't begin with what's next, so
-; each says what it expected there.
+; The Trace of `alt`, which matches the first of `ps` that matches. It
+; tries all of them, also those that the Run skips because they cannot
+; begin with what comes next. So each one tells what it expected there.
 (define (trace-first ps in i)
   (let loop ([ps ps] [f #f])
     (if (null? ps)
@@ -121,8 +125,8 @@
               (values m f))))))
 
 ; Parser Source Natural -> (values Match Failure)
-; Of `star`, which matches `p` until it fails or consumes nothing. That
-; last try's Failure is why it stopped.
+; The Trace of `star`, which matches `p` until `p` fails or consumes
+; nothing. The Failure of that last try is the cause of the stop.
 (define (trace-many p in i)
   (let loop ([i i] [acc '()] [f #f])
     (let*-values ([(m f2) (trace p in i)]
@@ -132,8 +136,8 @@
           (values (matched (reverse acc) i) f)))))
 
 ; [Value -> Any] Parser Source Natural -> (values Match Failure)
-; Of `where`, which fails where `p` began, where the Value it rejects
-; is, and says nothing it expected.
+; The Trace of `where`. If `where` rejects the Value, it fails where `p`
+; began, which is the position of that Value, and it expects nothing.
 (define (trace-where ok? p in i)
   (let-values ([(m f) (trace p in i)])
     (if (or (symbol? m) (ok? (matched-value m)))
@@ -141,11 +145,11 @@
         (values 'error (further f (failure i in '() #f))))))
 
 ; Symbol Trace Source Natural -> (values Match Failure)
-; Of a parser named `name`, whose own Trace is `t`. Where it failed
-; furthest at the position it was run from, what was expected there is
-; `name`, rather than what's inside it. Past that, the parse got there
-; inside it, and it's the innermost such parser unless one inside it
-; already is.
+; The Trace of a parser with the name `name`, whose own Trace is `t`. If
+; it failed furthest at the position that it was run from, `name` is
+; what was expected there, not its parts. If it failed further than
+; that, the parse got there inside it. Then it is the innermost named
+; parser, unless a named parser inside it is already the innermost.
 (define (trace-named name t in i)
   (let-values ([(m f) (t in i)])
     (values m (cond [(not f) #f]
@@ -157,21 +161,22 @@
                               (failure-expected f)
                               (or (failure-inside f) name))]))))
 
-; A Run written by hand, with the `positions` module of parse.rkt,
-; produces only its Match, and what it does to get it can't be seen: it
-; says where it found the text wrong with `fail`, and runs other parsers
-; with that module's `run`. So that those can tell its Trace what they
-; find, the Trace runs it over a Source with Notes.
+; A Run that you write with the `positions` module of parse.rkt produces
+; only its Match. The library cannot see how it gets that Match. The
+; Run tells where it found an error in the text with `fail`, and runs
+; other parsers with the `run` of that module. Its Trace runs it over a
+; Source with Notes. So those parsers can tell its Trace what they
+; find.
 
 ; A Notes is a (boxof Failure)
-; the Failure that got furthest of those noted while one Run written by
-; hand is traced. It's the one thing a failed parse writes to as it's
-; explained, and each lasts for one call of such a Run.
+; the Failure that got furthest of those recorded while one Run that you
+; write is traced. It is the one thing that a failed parse writes to
+; while it is explained. Each Notes lasts for one call of such a Run.
 
 ; (or/c Symbol #f) Run Source Natural -> (values Match Failure)
-; Of a parser with the Run `r`, written by hand, named `name` if that's
-; not #f. Where it fails, it fails where it was run, unless something it
-; noted got further.
+; The Trace of a parser with the Run `r`, which you write. If `name` is
+; not #f, the parser has that name. If it fails, it fails where it was
+; run, unless a failure that it recorded got further.
 (define (trace-run name r in i)
   (if name
       (trace-named name (lambda (in i) (trace-run #f r in i)) in i)
@@ -182,22 +187,21 @@
                       (unbox notes))))))
 
 ; Source Failure -> Void
-; Notes `f` in the Notes of `in`.
+; Records `f` in the Notes of `in`.
 (define (note! in f)
   (let ([notes (source-notes in)])
     (set-box! notes (further (unbox notes) f))))
 
 ; Source Natural -> Void
-; Notes that a Run written by hand failed at position `i` of `in`, for
-; `fail`. It does nothing unless that Run is being traced.
+; Records that a Run that you write failed at position `i` of `in`, for
+; `fail`. It does nothing unless that Run is traced at that time.
 (define (note-failure! in i)
   (when (source-notes in)
     (note! in (failure i in '() #f))))
 
 ; Parser Source Natural -> Match
-; Runs `p` from position `i` of `in`, for a Run written by hand. While
-; that Run is being traced, it traces `p` instead, and notes its
-; Failure.
+; Runs `p` from position `i` of `in`, for a Run that you write. While
+; that Run is traced, it traces `p` and records its Failure.
 (define (run-noting p in i)
   (if (source-notes in)
       (let-values ([(m f) (trace p in i)])
@@ -210,12 +214,13 @@
 ; ----------------------------
 
 ; Symbol Parser Source Match -> (raise exn:fail)
-; Raises an error for `who`, for a parse of `in` with `p` whose Run
-; produced `m`, which isn't a match of all of its text. It traces `p`
-; to find where the parse got furthest. A match that leaves text
-; expected the end where it ended, which is said as the first lexer
-; that was asked what follows it has it: that of `in`, or if it has
-; none, of the `with-lexer` parser the match ends with.
+; Raises an error for `who`, for a parse of `in` with `p`. The Run of
+; `p` produced `m`, which is not a match of all of the text. It traces
+; `p` to find the furthest position that the parse got to. If a match
+; does not consume all of the text, it expected the end where it ended.
+; The error tells that position as the first lexer asked about it sees
+; it. That lexer is the lexer of `in`. If `in` has no lexer, it is the
+; lexer of the `with-lexer` parser that the match ends with.
 (define (raise-parse-error who p in m)
   (let-values ([(traced f) (trace p in 0)])
     (raise-failure
@@ -229,13 +234,15 @@
                               #f))))))
 
 ; Symbol Failure -> (raise exn:fail)
-; Raises an error for `who`, saying what's where `f` failed: the Token
-; there, or with no lexer, the text, by line and column, what was
-; expected there, if it's known, and the named parser the parse was
-; inside there, if any. Where no Token begins, it says where the lexer
-; rule that got furthest got to, and that it was lexing that rule's
-; kind, and nothing of the grammar, which has no part in what a Token
-; is.
+; Raises an error for `who` that tells what is at the position where `f`
+; failed. That is the Token there, or the text if there is no lexer. It
+; gives the position by line and column. It also tells what was
+; expected there, if that is known. It also names the named parser that
+; the parse was inside there, if there is one. If no Token begins there,
+; it tells where the lexer rule that got furthest stopped. It also tells
+; that it was lexing the kind of that rule. In that case, it tells
+; nothing about the grammar, because the grammar does not decide what a
+; Token is.
 (define (raise-failure who f)
   (let*-values ([(s) (source-text (failure-source f))]
                 [(kind at lexing) (found (failure-source f) (failure-at f))]
@@ -254,10 +261,11 @@
                ""))))
 
 ; Source Natural -> (values Kind Natural (or/c Symbol #f))
-; What's after position `i` of `in`, and where: the Kind of the next
-; Token, and where it begins, or with no lexer, the end of the text or
-; #f, at `i`. Where no Token begins, the Scanner says which rule's kind
-; it was lexing, and where that rule got to.
+; Returns what is after position `i` of `in`, and where. That is the
+; Kind of the next Token and where it begins. If there is no lexer, it
+; is the end of the text or #f, at `i`. If no Token begins there, the
+; Scanner tells the kind of the rule that it was lexing, and where that
+; rule stopped.
 (define (found in i)
   (let ([s (source-text in)])
     (cond [(eq? (source-scanner in) no-lexer)
@@ -269,7 +277,8 @@
              (values (and (= at (string-length s)) end-kind) at lexing))])))
 
 ; [NEListof Label] -> String
-; The Labels, as they read in an error: "a", "a or b", "a, b or c".
+; Returns the Labels as they read in an error. For example:
+; "a", "a or b", "a, b or c".
 (define (labels->string labels)
   (let ([words (for/list ([l (in-list (remove-duplicates labels))])
                  (cond [(eq? l end-kind) "end of input"]
@@ -282,8 +291,8 @@
                        (last words)))))
 
 ; String Natural -> (values Natural Natural)
-; The line and column, both from 1, of position `i` in `s`. It's worked
-; out only when it's needed, for an error message.
+; Returns the line and column, both from 1, of position `i` in `s`. It
+; is calculated only when an error message needs it.
 (define (line+column s i)
   (for/fold ([line 1] [column 1]) ([c (in-string s 0 i)])
     (if (char=? c #\newline)

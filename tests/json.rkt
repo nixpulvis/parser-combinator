@@ -40,13 +40,13 @@
 (check-equal? (parse STRING "\"\\uD83D\\uD83D\\uDE00\"")
               "\uFFFD\U1F600")
 (check-exn exn:fail? (λ () (parse STRING "\"\\u12\"")))
-; A `\u` escape with a non-hex digit, or cut off by the end of the input,
-; fails to match rather than raising an error.
+; If a `\u` escape has a non-hex digit, or the end of the input cuts it
+; off, it fails to match. It does not raise an error.
 (check-equal? (STRING "\"\\u12G4\"")
               'error)
 (check-equal? (STRING "\"\\u12")
               'error)
-; It fails at the first character that isn't a hexadecimal digit.
+; It fails at the first character that is not a hexadecimal digit.
 (check-exn #rx"unexpected text \"G4\\\\\"\" at line 1, column 6"
            (λ () (parse STRING "\"\\u12G4\"")))
 (check-exn #rx"unexpected end of input at line 1, column 6"
@@ -73,12 +73,12 @@
               #e-1.23456)
 (check-equal? (parse NUMBER "1e5")
               100000)
-; A number longer than 64 digits, read without adding them up one at a
-; time, is still exact.
+; A number longer than 64 digits is still exact. It is read without
+; adding up its digits one at a time.
 (check-equal? (parse NUMBER (make-string 1000 #\9))
               (sub1 (expt 10 1000)))
-; Up to a scale of 10000 either way, a number is exact. Beyond it, it's
-; the nearest float, even when its digits bring it back into range.
+; Up to a scale of 10000 in each direction, a number is exact. Past it,
+; it is the nearest float, also when its digits bring it back into range.
 (check-equal? (parse NUMBER "1e10000")
               (expt 10 10000))
 (check-equal? (parse NUMBER "1e-10000")
@@ -184,9 +184,9 @@
               'null)
 (check-equal? (parse VALUE (json-lexer " \t[ 1 ,\n2 ]\r\n"))
               (list 1 2))
-; Each of them takes a string too, lexing it with json-lexer itself. The
-; whitespace before the value belongs to its first Token, and to parse,
-; the end of the text is a Token too, so whitespace can come before it.
+; Each of them also takes a string, and lexes it with json-lexer itself.
+; The whitespace before the value belongs to its first Token. For parse,
+; the end of the text is also a Token, so whitespace can come before it.
 (check-equal? (parse VALUE " \t[ 1 ,\n2 ]")
               (list 1 2))
 (check-equal? (parse ARRAY " [1, 2]")
@@ -201,7 +201,7 @@
            (λ () (parse ARRAY "[1,,2]")))
 
 ; Error tests
-; A failed parse says what it found where it stopped.
+; A failed parse says what it found at the point where it stopped.
 (check-exn #rx"unexpected text \"@]\" at line 2, column 4"
            (λ () (string->json "[1,\n 2 @]")))
 (check-exn #rx"unexpected number at line 1, column 4" (λ () (string->json "[1 2]")))
@@ -209,9 +209,10 @@
 (check-exn #rx"unexpected end of input at line 1, column 3" (λ () (string->json "[1")))
 (check-exn #rx"^parse: unexpected begin-object at line 1, column 4\n  expected: end of input$"
            (λ () (string->json "{} {}")))
-; Where no token begins, the error is where the lexer's rules that could
-; begin there got furthest, and says which kind of token it was lexing,
-; and nothing of the grammar, which has no part in what a token is.
+; If no token begins, the error is at the point where the lexer rules
+; that can begin there got furthest. It says which kind of token it was
+; lexing. It says nothing of the grammar, which has no part in what a
+; token is.
 (check-exn #rx"^parse: unexpected end of input at line 1, column 4\n  lexing: null$"
            (λ () (string->json "nul")))
 (check-exn #rx"unexpected text \"xcd\\\\\"]\" at line 1, column 6\n  lexing: string$"
@@ -220,7 +221,7 @@
            (λ () (string->json "[1, \"caf\\u12G4\"]")))
 (check-exn #rx"unexpected end of input at line 1, column 16\n  lexing: string$"
            (λ () (string->json "[\"unterminated]")))
-; A parser with its lexer around it says the same of a string, past the
+; A parser with its lexer around it says the same of a string, after the
 ; whitespace before the first token.
 (check-exn #rx"^parse: unexpected end of input at line 3, column 6\n  lexing: null$"
            (λ () (parse VALUE "\n\n  nul")))
@@ -228,15 +229,15 @@
            (λ () (parse VALUE "  @")))
 (check-exn #rx"^parse: unexpected end of input at line 1, column 3\n  expected: VALUE$"
            (λ () (parse VALUE "  ")))
-; Lookahead past a token that was lexed doesn't count: the 2 is a number,
-; and no token begins with the dot.
+; Lookahead past a token that was lexed does not count. The 2 is a
+; number, and no token begins with the dot.
 (check-exn #rx"unexpected text \".e5]\" at line 1, column 6\n  expected: value-separator or end-array\n  in: JSON-ARRAY$"
            (λ () (string->json "[1, 2.e5]")))
 (check-exn #rx"unexpected number at line 1, column 4\n  expected: value-separator or end-array\n  in: JSON-ARRAY$"
            (λ () (string->json "[1 2.]")))
-; It says what was expected there: a token's kind, or a named parser
-; that would have begun there, rather than what's in it, and names the
-; innermost named parser that the parse got there inside.
+; It says what it expected there: the kind of a token, or a named parser
+; that can begin there, not what is in it. It also names the innermost
+; named parser that the parse was inside at that point.
 (check-exn #rx"unexpected end of input at line 1, column 2\n  expected: JSON-VALUE or end-array\n  in: JSON-ARRAY$"
            (λ () (string->json "[")))
 (check-exn #rx"unexpected number at line 1, column 6\n  expected: name-separator\n  in: JSON-PAIR$"
@@ -254,9 +255,10 @@
 
 ; Start tests
 ; Each kind of value begins with its own kind of Token, and each Token
-; with its own characters, so JSON-VALUE's alt runs only one of them,
-; and so does the lexer's. A grammar change that loses a Start turns
-; that off without changing what parses, so these check them.
+; begins with its own characters. So the alt of JSON-VALUE runs only one
+; of them, and so does the lexer. A grammar change that loses a Start
+; turns that off but does not change what parses. So these tests check
+; the Starts.
 ; Parser -> (list String Boolean)
 (define (start-string p)
   (let ([st (start-of p)])
@@ -423,8 +425,9 @@ HERE
 )))
 
 ; Fixture tests
-; Each file in fixtures/ is real-world JSON from nativejson-benchmark, and
-; parses to the same value as with Racket's own parser, string->jsexpr.
+; Each file in fixtures/ is real-world JSON from nativejson-benchmark.
+; It parses to the same value as with Racket's own parser,
+; string->jsexpr.
 (define-runtime-path fixtures "fixtures")
 
 ; String -> Boolean
@@ -434,9 +437,9 @@ HERE
     (same-json? (string->json text) (string->jsexpr text))))
 
 ; JSON JSON -> Boolean
-; Whether `a` and `b` are the same JSON. string->jsexpr makes a number with
-; a fraction or exponent a flonum, where string->json makes it exact, so
-; numbers are the same if they're the same as flonums.
+; Whether `a` and `b` are the same JSON. string->jsexpr makes a number
+; with a fraction or exponent a flonum, but string->json makes it exact.
+; So numbers are the same if they are the same as flonums.
 (define (same-json? a b)
   (cond [(and (number? a) (number? b))
          (= (real->double-flonum a) (real->double-flonum b))]

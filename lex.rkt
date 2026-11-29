@@ -15,39 +15,40 @@
 ; ----- Lexing to Tokens -----
 ; ---------------------------
 
-; A lexer is the first of two stages. It splits a String into Tokens,
-; dropping what the grammar never needs to see, like whitespace and
-; comments, and a grammar written with `tok` then parses the Tokens.
-; The rules of a lexer are themselves parsers over characters, so a
-; lexer is written with the same combinators as any other grammar.
+; A lexer is the first of two stages. It splits a String into Tokens. It
+; drops what the grammar never needs to see, like whitespace and
+; comments. Then a grammar written with `tok` parses the Tokens. The
+; rules of a lexer are parsers over characters. So you write a lexer
+; with the same combinators as any other grammar.
 ;
-; The stages are interleaved: a Token is scanned when the grammar asks
-; for it, from the String, so no list of Tokens is made.
+; The two stages run together. The lexer scans a Token from the String
+; when the grammar asks for it, so no list of Tokens is made.
 
-; A Lexer is a (scanning-lexer Scanner), made by `lexer`, and applied to a
-; String like a function, to make a Source of it with its Scanner, for
-; `parse` and the grammar's `tok`s. To a program, the Source is an Input.
+; A Lexer is a (scanning-lexer Scanner), made by `lexer`. You apply it
+; to a String like a function. It then makes a Source of the String with
+; its Scanner, for `parse` and the `tok`s of the grammar. To a program,
+; the Source is an Input.
 
 ; A Token is a (token Symbol Any Natural Natural)
-; a piece of the source text a lexer recognized: its kind, its value,
-; and where it begins and ends in the source text. `alt` picks its
-; alternatives by the kind of the next Token, as it picks them by the
-; next character in a String. Parsing doesn't make Tokens; only `tokens`
-; does, to show what a lexer sees.
+; a piece of the source text that a lexer recognized: its kind, its
+; value, and where it begins and ends in the source text. `alt` picks
+; its alternatives by the kind of the next Token, as it picks them by the
+; next character in a String. Parsing does not make Tokens. Only `tokens`
+; makes them, to show what a lexer sees.
 (struct token (kind value start end) #:transparent)
 
 ; (lexer [kind parser] ...) : Lexer
 ; (lexer #:skip skip [kind parser] ...) : Lexer
-; Makes a Lexer whose Tokens come after whatever `skip` matches, or,
-; given a String, after any run of its characters, as `skip` matches.
-; Without `skip`, it skips nothing. Each Token is matched by the first
-; rule's `parser` that matches some text, and has that rule's `kind`, a
-; Symbol, written as for `tok`, and the parser's Value as its value. A
-; rule that matches no text is passed over, since a Token of no text
-; would never end. As in `alt`, the rules are tried in order and the
-; first to match wins, so a keyword's rule goes before the identifiers'
-; rule, and only the rules that can begin with the next character are
-; tried.
+; Makes a Lexer whose Tokens come after the text that `skip` matches. If
+; `skip` is a String, the Tokens come after any run of its characters,
+; as the `skip` parser matches. Without `skip`, it skips nothing. Each
+; Token is matched by the `parser` of the first rule that matches some
+; text. The Token has the `kind` of that rule (a Symbol, written as for
+; `tok`) and the Value of the parser as its value. The lexer passes over
+; a rule that matches no text, because a Token of no text never ends. As
+; in `alt`, the lexer tries the rules in order, and the first to match
+; wins. So the rule for a keyword goes before the rule for identifiers.
+; The lexer tries only the rules that can begin with the next character.
 (define-syntax lexer
   (syntax-rules ()
     [(_ #:skip skip [kind p] ...)
@@ -56,8 +57,8 @@
      (make-lexer #f (list (cons kind p) ...))]))
 
 ; (or/c String Parser #f) [Listof (cons Symbol Parser)] -> Lexer
-; A String `skip` is the `skip` parser of its characters, and #f skips
-; nothing.
+; A String `skip` is the `skip` parser of its characters. A #f `skip`
+; skips nothing.
 (define (make-lexer skip rules)
   (unless (or (not skip) (string? skip) (parser? skip))
     (raise-argument-error 'lexer "(or/c string? parser?)" skip))
@@ -76,22 +77,23 @@
     (make-source s (scanning-lexer-scanner self))))
 
 ; (or/c Parser #f) [Listof (cons Symbol Parser)] -> Scanner
-; A Scanner, as source.rkt has it, that skips what `skip` matches from
-; position `i` of the Source's text, and then matches the first of
-; `rules` that matches. It produces that rule's kind, where its Token
-; begins, and its Match, or `end-kind` at the end of the text, or #f
-; and 'error where nothing matches.
-; Its Source is one with no lexer, since its rules are parsers over
+; A Scanner, as source.rkt defines it. From position `i` of the text of
+; the Source, it skips what `skip` matches. Then it matches the first of
+; `rules` that matches. It produces the kind of that rule, where its
+; Token begins, and its Match. At the end of the text, it produces
+; `end-kind`. If nothing matches, it produces #f and 'error.
+; Its Source is one with no lexer, because its rules are parsers over
 ; characters.
 ;
-; Like `alt`, it tries only the rules whose Start says they can begin
-; with the next character, and `skip` is one of them, tried first, so
-; where there's nothing to skip it costs no more than that check. When
-; `skip` matches something, the rules are picked again after it. It
-; knows which rule matched, so it needn't wrap each rule's Value with its
-; kind. A match of no text is passed over, from `skip` or a rule, and a
-; match of some text begins with one of its parser's Start's characters,
-; so only those count, even for a parser that can match nothing.
+; Like `alt`, it tries only the rules whose Start says that they can
+; begin with the next character. `skip` is one of these rules, and it is
+; tried first. So if there is nothing to skip, it costs no more than that
+; check. If `skip` matches some text, the Scanner picks the rules again
+; after it. It knows which rule matched, so it does not need to wrap the
+; Value of each rule with its kind. It passes over a match of no text,
+; from `skip` or from a rule. A match of some text begins with one of the
+; characters of the Start of its parser. So only those characters count,
+; also for a parser that can match nothing.
 (define (make-scanner skip rules)
   (let* (; A #f kind marks `skip`.
          [rules (append (if skip (list (cons #f skip)) '()) rules)]
@@ -134,10 +136,10 @@
                              [(caar rs) (values (caar rs) i m)]
                              [else (next (matched-end m))])))))))]
       ; Source Natural #t -> (values (or/c Symbol #f) Natural)
-      ; Where no Token begins at `i`, traces each rule that could begin
-      ; there, and produces the kind of the one that got furthest, and
-      ; where it got to, or #f and `i` if none got past `i`. It's only
-      ; for an error message.
+      ; If no Token begins at `i`, traces each rule that can begin
+      ; there. Produces the kind of the rule that got furthest, and where
+      ; it got to. If no rule got past `i`, produces #f and `i`. It is
+      ; only for an error message.
       [(in i explain)
        (for/fold ([kind #f] [at i])
                  ([r (in-list (for-char (string-ref (source-text in) i)))] #:when (car r))
@@ -148,11 +150,11 @@
 
 ; Symbol -> Parser
 ; Symbol Any -> Parser
-; Matches one Token of the kind `kind`, producing its value. Given a
-; `value` too, it only matches a Token whose value is `equal?` to it,
-; such as a keyword among the identifiers, and what it expects is said
-; with the value. It needs a lexer's Source, and given one without, it
-; raises an error.
+; Matches one Token of the kind `kind` and produces its value. If you
+; also give a `value`, it matches only a Token whose value is `equal?` to
+; it, such as a keyword among the identifiers. Then the error says that
+; it expects that value. It needs the Source of a lexer. If it gets a
+; Source without a lexer, it raises an error.
 (define tok
   (case-lambda
     [(kind)
@@ -180,21 +182,22 @@
       #:expects (list (format "~a ~s" kind value)))]))
 
 ; Lexer Parser -> Parser
-; Matches what `p` does, over the Tokens `lex` finds from where it's
-; run. It lets a grammar over characters use one over Tokens for part of
-; its text, such as a JSON value after a key in a config file, and a
-; grammar over Tokens use another lexer's for part of its own, such as
-; the code inside a string. Positions are the same in either, so `p`
-; picks up where the grammar around it is, and that grammar picks up
-; where `p`'s match ends. What `lex` skips belongs to the Token after
-; it, so `p` takes what's skipped before its Tokens, and none after.
+; Matches what `p` matches, over the Tokens that `lex` finds from where
+; it runs. With it, a grammar over characters can use a grammar over
+; Tokens for part of its text, such as a JSON value after a key in a
+; config file. Also, a grammar over Tokens can use the Tokens of another
+; lexer for part of its text, such as the code inside a string. The
+; positions are the same in both. So `p` starts where the grammar around
+; it is, and that grammar continues where the match of `p` ends. What
+; `lex` skips belongs to the Token after it. So `p` takes the skipped
+; text before its Tokens, and none after.
 ;
-; Given a Source of `lex`'s own, `p` runs over it as it is. Otherwise
-; `p` runs over a Source of `lex`'s, and its match is `lexed` by that
-; Source, so `parse` can tell that what `lex` skips after it ends the
-; text. Where the parse got furthest inside it is said in that Source's
-; Tokens. Nothing is known about what `p` begins with in characters, so
-; `alt` always tries it.
+; If the Source is one of `lex`, `p` runs over it as it is. If not, `p`
+; runs over a Source of `lex`, and that Source marks its match with
+; `lexed`. So `parse` can see that what `lex` skips after the match ends
+; the text. The error gives the furthest point of the parse inside it in
+; the Tokens of that Source. Nothing is known about the first characters
+; of `p`, so `alt` always tries it.
 (define (with-lexer lex p)
   (unless (scanning-lexer? lex)
     (raise-argument-error 'with-lexer "lexer?" lex))
@@ -218,8 +221,8 @@
                       i)))))
 
 ; Lexer String -> [Listof Token]
-; The Tokens `lex` finds in `s`, to see what a grammar over them sees. It
-; raises an error where no rule matches, as `parse` would there.
+; The Tokens that `lex` finds in `s`, to see what a grammar over them
+; sees. It raises an error where no rule matches, as `parse` does there.
 (define (tokens lex s)
   (unless (scanning-lexer? lex)
     (raise-argument-error 'tokens "lexer?" 0 lex s))

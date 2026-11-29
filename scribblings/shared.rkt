@@ -17,11 +17,11 @@
          lex-eval)
 
 ; String [#:also (listof Identifier)] -> Content
-; defines the term `name`, as deftech does, and lists it in the page's
-; contents under its section, in the font a function's definition is listed
-; in. It's also where the bindings `ids` link to, for a definition made with
-; #:link-target? #f, which leaves that definition out of the page's contents
-; so that only the term is listed.
+; defines the term `name`, as deftech does. It also lists the term in the
+; contents of the page under its section, in the font of a function
+; definition. The bindings `ids` also link to it. This is for a
+; definition made with #:link-target? #f, which leaves that definition
+; out of the contents of the page, so that only the term is listed.
 (define (deftype name #:also [ids '()])
   (cons (toc-target2-element #f (list (deftech name)) (list 'type name)
                              (racketidfont name))
@@ -30,13 +30,13 @@
            '()
            (lambda (tag) (target-element #f '() tag))))))
 
-; Example lines, including the "> " prompt, fit in this many columns, so
-; that they fit on a phone screen. Example sources are wrapped to match.
+; Example lines, with the "> " prompt, fit in this many columns, so that
+; they fit on a phone screen. Example sources are wrapped to match.
 (define example-columns 58)
 
 ; Module-Path ... -> Evaluator
-; makes a sandboxed evaluator with racket/base and the given modules, which
-; wraps printed results at example-columns
+; makes a sandboxed evaluator with racket/base and the given modules. The
+; evaluator wraps printed results at example-columns
 (define (make-doc-eval . mods)
   (define ev (make-base-eval))
   (call-in-sandbox-context

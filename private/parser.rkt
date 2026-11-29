@@ -26,10 +26,10 @@
 ; ----- Parsers -----
 ; -------------------
 
-; What the library itself knows about a parser: its Run, which the
-; `positions` module of parse.rkt shares with grammars, and its Trace,
-; what it expects, and its Start, which stay in the library. A grammar
-; never writes those. Each combinator works its own out from its parts.
+; This part has what the library knows about a parser. The `positions`
+; module of parse.rkt shares its Run with grammars. Its Trace, what it
+; expects, and its Start stay in the library. A grammar never writes
+; them. Each combinator makes its own from its parts.
 
 ; A Result is one of:
 ; - 'error
@@ -37,18 +37,19 @@
 (struct result (value remaining) #:transparent)
 
 ; A Parser is an [Input -> Result]
-; that matches a prefix of its Input's text. The Result's `remaining`
-; is the rest of it, a String given a String, or else a Source of the
-; rest of the text with the same lexer.
+; that matches a prefix of the text of its Input. The `remaining` of the
+; Result is the rest of the text. If the Input is a String, it is a
+; String. If not, it is a Source of the rest of the text with the same
+; lexer.
 
 ; A Match is one of:
 ; - 'error
 ; - (matched Value Natural)
-; where the Natural is the position in the input just after the match.
-; It's authentic, as a Source is, so that checking whether a Match is
-; `lexed`, below, which every sequence does, is one comparison. Two are
-; `equal?` when their Values and positions are, whether or not either
-; is `lexed`.
+; where the Natural is the position in the input after the match.
+; It is authentic, as a Source is. So a check that a Match is `lexed`
+; (see below) is one comparison, and each sequence does this check. Two
+; Matches are `equal?` if their Values and positions are `equal?`. It
+; does not matter if one of them is `lexed`.
 (struct matched (value end) #:transparent #:authentic
   #:property prop:equal+hash
   (list (lambda (a b equal?)
@@ -58,22 +59,22 @@
         (lambda (m hash) (hash (cons (matched-value m) (matched-end m))))))
 
 ; A Run is a [Source Natural -> Match]
-; that matches the Source's text starting at the Natural position. It
-; reads the Source and produces its Match, and that's all it does: a
-; Run that fails says nothing of where or why. A failed parse is run
-; again, by its parsers' Traces, in error.rkt, to find that out.
+; that matches the text of the Source from the Natural position. It
+; reads the Source and produces its Match, and does nothing more. A Run
+; that fails does not tell where or why it failed. To find that, the
+; Traces of its parsers run a failed parse again, in error.rkt.
 
 ; A (lexed Value Natural [NEListof Source]) is a Match that ends where
-; a `with-lexer` parser's does. What a lexer skips belongs to the Token
-; after it, and the end of the text is one, so `parse` asks those
-; parsers' Sources, outermost first, whether what follows the match is
-; the end. A Match is one only while nothing is matched after that
-; parser's match, so the Runs of the parsers that match one thing after
-; another, `pmap`'s and `star`'s, pass it along with these.
+; the match of a `with-lexer` parser ends. Text that a lexer skips is
+; part of the Token after it, and the end of the text is a Token. So
+; `parse` asks the Sources of those parsers, outermost first, if the
+; end comes after the match. A Match stays `lexed` only while nothing
+; matches after the match of that parser. So the Runs of `pmap` and
+; `star`, which match one thing after another, pass it on with these.
 ;
-; Only the library tells one from any other Match. A Run written by
-; hand is given one by `run`, so it prints as the `matched` of its Value
-; and position does, and is `equal?` to it.
+; Only the library can tell a `lexed` Match from other Matches. `run`
+; gives one to a Run that you write. So it prints as the `matched` of
+; its Value and position, and is `equal?` to it.
 (struct lexed matched (sources) #:sealed #:authentic
   #:property prop:custom-write
   (lambda (m port mode)
@@ -84,21 +85,21 @@
         [else (print plain port mode)]))))
 
 ; Source Match -> Match
-; `m`, a match of the parser that `with-lexer` ran over `inner`, as a
-; match that ends with it.
+; Returns `m`, a match of the parser that `with-lexer` ran over `inner`,
+; as a match that ends with that parser.
 (define (lexed-by inner m)
   (lexed (matched-value m)
          (matched-end m)
          (cons inner (if (lexed? m) (lexed-sources m) '()))))
 
 ; (lexed-after tail i m j) : (or/c Match #f)
-; The `lexed` Match that a sequence ends with, if any, once `m` is
-; matched from position `i` to `j`, after one that ended with `tail`:
-; `m`, if it's one, and otherwise `tail`, if `m` matched nothing. `tail`
-; is only evaluated in that last case. So written one around another,
-; for each parser of a sequence, as `steps` writes them in parse.rkt,
-; they look at the sequence's last match alone, unless it matched
-; nothing.
+; Returns the `lexed` Match that a sequence ends with, or #f if there is
+; none. `m` matched from position `i` to `j`, after a match that ended
+; with `tail`. If `m` is `lexed`, it returns `m`. If not, and `m`
+; matched nothing, it returns `tail`. It evaluates `tail` only in that
+; last case. `steps` in parse.rkt nests one of these for each parser of
+; a sequence. So they look only at the last match of the sequence,
+; unless that match matched nothing.
 (define-syntax-rule (lexed-after tail i m j)
   (let ([m* m])
     (cond [(lexed? m*) m*]
@@ -106,24 +107,24 @@
           [else #f])))
 
 ; (matched-as tail v i) : Match
-; The Match of `v` that ends at position `i`, `lexed` as `tail` is,
-; which is a `lexed` Match or #f.
+; Returns the Match of `v` that ends at position `i`. It is `lexed` if
+; `tail` is a `lexed` Match. `tail` is a `lexed` Match or #f.
 (define-syntax-rule (matched-as tail v i)
   (let ([tail* tail] [v* v])
     (if tail*
         (lexed v* i (lexed-sources tail*))
         (matched v* i))))
 
-; The combinators call each other's Runs with positions, so the input
-; isn't copied while parsing. Applying a `parser` to its input runs it
-; from position 0, and copies the rest of the text once, for the
-; Result's `remaining`.
+; The combinators call the Runs of other combinators with positions.
+; So the parse does not copy the input. If you apply a `parser` to its
+; input, it runs from position 0. Then it copies the rest of the text
+; one time, for the `remaining` of the Result.
 ; A parser also has:
-; - its Trace, or #f for one that fails only where it's run
+; - its Trace, or #f for a parser that fails only where it is run
 ; - the Labels of what it expects there, both from error.rkt
 ; - its Start, below
-; - an optional name, a Symbol or #f, which is its `object-name`, so it
-;   prints as #<procedure:name>
+; - an optional name, a Symbol or #f, which is its `object-name`. So
+;   it prints as #<procedure:name>
 (struct parser (run trace expects [start #:mutable] name)
   #:name parser-struct
   #:constructor-name make-parser
@@ -143,12 +144,12 @@
 ; (parser run) : Parser
 ; (parser run start) : Parser
 ; (parser run start name) : Parser
-; Makes a parser with the Start #f, or the given one, which can be a
-; thunk, and the name #f, or the given one. After those, #:trace gives
-; its Trace, and #:expects its Labels. It's a macro so the struct is
-; made where the Run is written, which Racket's compiler can see
-; through. Made through a function instead, citm_catalog.json parses
-; about 30% slower.
+; Makes a parser. Its Start is #f, or the given Start, which can be a
+; thunk. Its name is #f, or the given name. After those, #:trace gives
+; its Trace, and #:expects gives its Labels. It is a macro so that the
+; struct is made where the Run is written. There, the Racket compiler
+; can see through it. If a function makes the struct, citm_catalog.json
+; parses approximately 30% slower.
 (define-syntax (parser stx)
   (syntax-parse stx
     [(_ run:expr
@@ -168,28 +169,29 @@
 ; ----- Starts -----
 ; ------------------
 
-; A Start says which characters, or which kinds of Token, a parser's
-; matches can begin with, so `alt` can skip the alternatives that can't
-; match the next character, or Token. It is one of:
-; - #f, when it could be anything, or it isn't known
+; A Start tells which characters, or which kinds of Token, the matches
+; of a parser can begin with. So `alt` can skip the alternatives that
+; cannot match the next character or Token. It is one of:
+; - #f, when it can be anything, or it is not known
 ; - (start [Listof (or/c Char Symbol)] Boolean), when it can only be one
-;   of the Chars, or a Token of one of the kinds, and, if the Boolean is
-;   true, the parser can also match without consuming anything.
-; So (start '() #t) is the Start of a parser that only matches nothing,
-; like `emp`, and (start '() #f) of one that never matches.
+;   of the Chars, or a Token of one of the kinds. If the Boolean is
+;   true, the parser can also match without consuming input.
+; So (start '() #t) is the Start of a parser that only matches
+; nothing, such as `emp`. (start '() #f) is the Start of a parser that
+; never matches.
 (struct start (chars empty?))
 
 ; Parser -> Start
-; The Start of `p`. That of a parser with a Run written by hand is #f.
-; A grammar refers to parsers that aren't defined yet, so a combinator
-; gives its Start as a thunk, which is called the first time the Start
-; is needed and replaced by what it returns. While a Start is being
-; worked out it's #f, so a grammar that refers to itself doesn't loop,
-; and a Start worked out from it in the meantime keeps #f. That only
-; turns `alt`'s dispatch off for that parser, so the tests check the
-; JSON grammar's Starts.
-; NOTE: Mutation gains 1.15x speed in the escapes bench, over keeping a
-; thunk's Start in a promise made when the parser is.
+; Returns the Start of `p`. If `p` has a Run that you write, its Start
+; is #f. A grammar refers to parsers that are not defined yet. So a
+; combinator gives its Start as a thunk. The first time that the Start
+; is needed, it calls the thunk and keeps the result in place of it.
+; While it makes a Start, the Start is #f. So a grammar that refers to
+; itself does not loop. A Start made from it during that time stays #f.
+; This only stops `alt` from selecting by Start for that parser. So
+; the tests make sure that the Starts of the JSON grammar are correct.
+; NOTE: Mutation makes the escapes bench 1.15x faster than keeping the
+; Start of a thunk in a promise made with the parser.
 (define (start-of p)
   (let ([st (parser-start p)])
     (if (procedure? st)
@@ -200,15 +202,16 @@
             st))
         st)))
 
-; The Starts of the combinators are made from their parsers' with
-; these three.
+; These three procedures make the Starts of the combinators from the
+; Starts of their parsers.
 
 ; Start [-> Start] -> Start
-; The Start of a parser with the Start `a`, followed by one whose Start
-; `rest` returns. It begins like the first, and, if the first can match
-; without consuming anything, like the second too. `rest` is only
-; called in that case, so a sequence doesn't ask for the Starts of the
-; parsers after the first one that must consume something.
+; Returns the Start of a parser with the Start `a`, followed by a parser
+; whose Start `rest` returns. It begins like the first parser. If the
+; first parser can match without consuming input, it can also begin
+; like the second. It calls `rest` only in that case. So a sequence
+; does not ask for the Starts of the parsers after the first parser
+; that must consume input.
 (define (start-then a rest)
   (cond [(not a) #f]
         [(start-empty? a)
@@ -218,14 +221,14 @@
         [else a]))
 
 ; Start Start -> Start
-; The Start of a choice between a parser with the Start `a` and one
-; with the Start `b`, which begins like either.
+; Returns the Start of a choice between a parser with the Start `a` and
+; a parser with the Start `b`. It can begin like either one.
 (define (start-or a b)
   (and a b (start (append (start-chars a) (start-chars b))
                   (or (start-empty? a) (start-empty? b)))))
 
 ; Start -> Start
-; The Start of a parser that begins like one with the Start `a`, or
-; else matches without consuming anything.
+; Returns the Start of a parser that begins like a parser with the
+; Start `a`, or matches without consuming input.
 (define (may-be-empty a)
   (and a (start (start-chars a) #t)))
