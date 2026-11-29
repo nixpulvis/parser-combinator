@@ -15,22 +15,25 @@
 
 @defmodule[parser-combinator/lex #:packages ("parser-combinator")]
 
-A lexer is the first stage of parsing. It splits text into tokens, such as
-numbers, names, and punctuation, and drops what the grammar doesn't need, such
-as whitespace and comments. A grammar written with @racket[tok] then parses the
-tokens and never mentions what the lexer dropped. A lexer's rules are @|Parser|s
-over characters, written with the same combinators as any other grammar.
+A @emph{lexer} is the first stage of parsing. It splits text into
+@emph{tokens}. A token is one unit of text, for example a number, a name, or a
+punctuation mark. The lexer also drops text that the grammar does not use, such
+as whitespace and comments. Then a grammar that uses @racket[tok] parses the
+tokens. The grammar never mentions the text that the lexer dropped. The rules of
+a lexer are also @|Parser|s over characters. So you write them with the same
+combinators as any other grammar.
 
-The two stages run together: a token is read when the grammar asks for it, and
-no list of tokens is built. A lexer turns a string into an @|Input|, which
-@racket[parse] accepts as it does a string.
+But the two stages run together. The lexer reads a token only when the grammar
+asks for it, so no list of tokens is made. A lexer turns a string into an
+@|Input|. @racket[parse] takes an @Input the same as it takes a string.
 
 @deftype{Lexer} : @racket[lexer?]
 
-A @Lexer is made by @racket[lexer]. It is a function: applied to a string, it
-makes an @Input whose tokens a grammar over tokens matches. By convention, a
-lexer is named for the language it lexes, like @racket[json-lexer], and parsers
-are named in capitals, like @racket[SUM] below.
+@racket[lexer] makes a @|Lexer|. A @Lexer is a function. If you apply it to a
+string, you get an @Input for a grammar over the tokens of the string. By
+convention, the name of a lexer is the name of the language that it splits, for
+example @racket[json-lexer]. The names of parsers are in capitals, such as
+@racket[SUM] below.
 
 @defproc[(lexer? [v any/c]) boolean?]{
  returns @racket[#t] if @racket[v] is a @Lexer, made by @racket[lexer].}
@@ -40,15 +43,17 @@ are named in capitals, like @racket[SUM] below.
           #:contracts ([skip (or/c string? #,Parser)]
                        [kind symbol?]
                        [rule #,Parser])]{
- produces a @|Lexer|. Before each token, it skips whatever @racket[skip]
- matches. A string @racket[skip] means @racket[(skip _string)], which matches
- any run of its characters. Any other @racket[skip] is a @Parser, so what's
- skipped can have a grammar of its own. Without @racket[skip], nothing is
- skipped. Each token is matched by the first @racket[rule] that matches some
- text. The token's kind is that rule's @racket[kind], a symbol written as for
- @racket[tok], and its value is the rule's @tech{Value}. A rule that matches no
- text is passed over, since a token can't be empty. Only @racket[skip] may match
- nothing.
+ returns a @|Lexer|. Before each token, the lexer skips the text that
+ @racket[skip] matches. A string is short for @racket[(skip _string)], that
+ is, any run of the characters in the string. Otherwise @racket[skip] is a
+ @|Parser|. So the skipped text, for example comments, can have its own
+ grammar. If you do not give @racket[skip], the lexer skips no text.
+
+ The first @racket[rule] that matches some text makes each token. The kind of
+ the token is the @racket[kind] of that rule. A kind is the symbol that names
+ the type of a token. You write it as a quoted symbol, the same as for
+ @racket[tok]. The value of the token is the @tech{Value} of the rule. A token
+ cannot be empty, so the lexer passes over a rule that matches no text.
 
 @examples[#:eval lex-eval
 (define sum-lexer
@@ -60,26 +65,30 @@ are named in capitals, like @racket[SUM] below.
 (eval:error (parse SUM (sum-lexer "1 + + 2")))
 ]
 
- As in @racket[alt], the rules are tried in order, and the first match wins,
- even if a later rule would match more. So a rule for a keyword, placed before
- the rule for names, splits a name that starts with that keyword. To avoid that,
- lex keywords as names, and match them with @racket[tok]'s @racket[value].
+ The lexer tries the rules in order, the same as @racket[alt]. The first match
+ wins, even when a later rule can match more text. For example, a rule for the
+ keyword @tt{if} can come before the rule for names. Then the name @tt{iffy}
+ becomes the token @tt{if} and then the token @tt{fy}. To prevent this, let the
+ rule for names also match keywords. Then find each keyword in the grammar with
+ the @racket[value] argument of @racket[tok].
 
- A lexer looks at what its rules and @racket[skip] can begin with when it's
- made. So they're defined before it, with the parsers they use, including those
- made with @racket[define-parser], which it evaluates then.}
+ A lexer finds the possible first characters of each rule when you make it, not
+ when it first runs. So you must define a lexer after its rules and after all
+ parsers that they use. This includes parsers that you make with
+ @racket[define-parser], because Racket evaluates them at that time.}
 
 @defproc*[([(tok [kind symbol?]) #,Parser]
            [(tok [kind symbol?] [value any/c]) #,Parser])]{
- produces a @Parser that matches one token of kind @racket[kind], and produces
- its value. With @racket[value], it only matches a token whose value is
- @racket[equal?] to it, such as one keyword among the names, and
- @racket[parse]'s error expects the kind with that value. It needs an @Input
- made by a lexer. Given a string, it raises @racket[exn:fail].
+ returns a @Parser that matches one token of kind @racket[kind] and produces
+ its value. If you give @racket[value], the @Parser matches only a token whose
+ value is @racket[equal?] to @racket[value], for example one keyword among the
+ names. Then the error from @racket[parse] says that it expected that kind with
+ that value. @racket[tok] needs an @Input that a lexer made. If you give it a
+ plain string, it raises @racket[exn:fail].
 
- @racket[alt] chooses among its alternatives by the kind of the next token, as
- it does by the next character. When each alternative begins with a different
- kind of token, only one of them runs.
+ @racket[alt] selects its alternatives by the kind of the next token, in the
+ same way that it selects them by the next character of a string. So if each
+ alternative starts with a different kind of token, only one alternative runs.
 
 @examples[#:eval lex-eval
 (parse (seq (tok 'num 1) (tok 'plus) (tok 'num))
@@ -87,9 +96,9 @@ are named in capitals, like @racket[SUM] below.
 (eval:error (parse (tok 'num) "1"))
 ]
 
- A parser over characters, such as @racket[lit], also works in a grammar over
- tokens, at the same position. It matches exactly the text there, so it doesn't
- skip what the lexer would skip before a token.
+ Parsers over characters, such as @racket[lit], also work in a grammar over
+ tokens. But they match the text at the exact position of the grammar. So
+ unlike @racket[tok], they do not skip text first.
 
 @examples[#:eval lex-eval
 (parse (seq (tok 'num) (lit "!")) (sum-lexer "5!"))
@@ -97,16 +106,21 @@ are named in capitals, like @racket[SUM] below.
 ]}
 
 @defproc[(with-lexer [lex #,Lexer] [p #,Parser]) #,Parser]{
- produces a @Parser that matches what @racket[p] does, over the tokens that
- @racket[lex] finds from where it runs. This lets a grammar over characters use
- a grammar over tokens for part of its text, or lets a grammar over tokens use
- another lexer. What @racket[lex] skips belongs to the token after it, so
- @racket[p] takes the skipped text before its tokens, and leaves anything after
- its match to the surrounding grammar. To @racket[parse], the end of the text is
- a token of @racket[lex] too, so what @racket[lex] skips can follow a match of
- @racket[p] that ends the text. When the parse gets furthest inside @racket[p],
- @racket[parse]'s error describes it in @racket[lex]'s tokens. Given an @Input
- that @racket[lex] made, @racket[p] runs over its tokens directly.
+ returns a @Parser that runs @racket[p] over the tokens that @racket[lex]
+ finds. It starts at the position where it runs. So you can put a grammar over
+ tokens inside a grammar over characters. You can also put it inside a grammar
+ that uses a different lexer. If the @Input is one that @racket[lex] made,
+ @racket[p] runs on its tokens.
+
+ @racket[lex] skips text, for example whitespace, only before a token. So
+ @racket[p] consumes the whitespace before each of its tokens. It does not
+ consume the whitespace after its last token. The grammar around @racket[p] gets
+ that whitespace. The end of the input is the one exception. There,
+ @racket[parse] lets text that @racket[lex] skips stay after the match of
+ @racket[p].
+
+ If a parse fails inside @racket[p], the error from @racket[parse] names the
+ token of @racket[lex] that it found there.
 
 @examples[#:eval lex-eval
 (define SUM-SETTING
@@ -118,10 +132,11 @@ are named in capitals, like @racket[SUM] below.
 ]}
 
 @defproc[(tokens [lex #,Lexer] [str string?]) (listof token?)]{
- produces the tokens that @racket[lex] finds in @racket[str], to show what a
- grammar over them sees. Where no rule matches, it raises @racket[exn:fail],
- saying what it found and where as @racket[parse] does, with what it was lexing
- if a rule had begun a token.
+ returns the tokens that @racket[lex] finds in @racket[str]. Use it to see the
+ tokens that a grammar over them gets. If no rule matches, it raises
+ @racket[exn:fail] with the same type of message as @racket[parse]. The message
+ tells what it found and where. It also tells the kind of the token that it was
+ in the middle of, if there is one.
 
 @examples[#:eval lex-eval
 (tokens sum-lexer "1 + 2")
@@ -133,5 +148,6 @@ are named in capitals, like @racket[SUM] below.
                    [start exact-nonnegative-integer?]
                    [end exact-nonnegative-integer?])
             #:transparent]{
- represents a token: its kind, its value, and its start and end positions in the
- text. Parsing doesn't create tokens; only @racket[tokens] does.}
+ represents a token, that is, its kind, its value, and its start and end
+ positions in the text. Parsing does not make token structures. Only
+ @racket[tokens] makes them.}
