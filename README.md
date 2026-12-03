@@ -1,7 +1,8 @@
 # parser-combinator
 
-A Racket library of parser combinators. It also has lexers and a tested JSON
-parser.
+A Racket framework for building parsers from combinators, with optional lexers
+for grammars over tokens. It includes a tested JSON parser that is built with
+the framework.
 
 Read the [documentation](https://nixpulvis.com/parser-combinator/).
 

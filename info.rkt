@@ -10,7 +10,7 @@
 ; not. So raco setup and raco test do not look in scripts/.
 (define compile-omit-paths '("scripts"))
 (define test-omit-paths '("scripts"))
-(define pkg-desc "Parser combinators, lexers, and a JSON parser.")
+(define pkg-desc "A framework for building parsers from combinators, with optional lexers.")
 (define version "1.9.1")
 (define pkg-authors '(nixpulvis))
 (define license 'MIT)

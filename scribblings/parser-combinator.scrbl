@@ -9,18 +9,20 @@
 
 @author{Nathan Lilienthal}
 
-This package is a small library of @emph{parser combinators}. A parser
-combinator is a function that takes parsers and returns a new parser. With this
-library, a grammar is a set of plain definitions, one for each non-terminal. A
-non-terminal is a named part of the grammar. Each definition is a parser that
-you make from smaller parsers.
+This package is a framework for building parsers from @emph{parser
+combinators}. A parser combinator is a function that takes parsers and returns
+a new parser. With this framework, a grammar is a set of plain definitions, one
+for each non-terminal. A non-terminal is a named part of the grammar. Each
+definition is a parser that you make from smaller parsers.
 
-The package comes with three libraries:
+The package has three modules:
 @itemlist[
- @item{@racketmodname[parser-combinator/parse], combinators for building
- parsers}
- @item{@racketmodname[parser-combinator/lex], lexers, for grammars over tokens}
- @item{@racketmodname[parser-combinator/json], a JSON parser}
+ @item{@racketmodname[parser-combinator/parse], parsers and the combinators
+ that build them}
+ @item{@racketmodname[parser-combinator/lex], optional lexers, for grammars
+ over tokens}
+ @item{@racketmodname[parser-combinator/json], a JSON parser that is built with
+ the other two}
 ]
 
 @table-of-contents[]
