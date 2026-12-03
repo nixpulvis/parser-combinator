@@ -211,9 +211,9 @@
 
 ; Parser
 ; Matches the four hexadecimal digits of a `\u` escape and produces the
-; UTF-16 code unit that they name as a Natural. It has its own Run,
-; because `span` cannot match a fixed number of characters. If a digit is
-; missing, it fails at the first character that is not a digit.
+; UTF-16 code unit that they name as a Natural. It has its own Run, not
+; an `rx`, so that a missing digit fails at that digit, not at the start
+; of the escape. The Run also adds up the digits as it reads them.
 (define CODE-UNIT
   (parser
    (lambda (in i)
