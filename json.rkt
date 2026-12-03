@@ -1,5 +1,6 @@
-#lang racket
-(require "parse.rkt"
+#lang racket/base
+(require (only-in racket/function const)
+         "parse.rkt"
          "lex.rkt"
          (submod "parse.rkt" positions))
 

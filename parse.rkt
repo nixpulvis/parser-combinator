@@ -1,4 +1,4 @@
-#lang racket
+#lang racket/base
 
 (provide parse
          input?
@@ -105,7 +105,9 @@
        (let ([r run] [n name])
          (parser-with-start r #f n #:trace (lambda (in i) (trace-run n r in i))))])))
 
-(require "private/source.rkt"
+(require (for-syntax racket/base)
+         (only-in racket/list append-map remove-duplicates)
+         "private/source.rkt"
          "private/parser.rkt"
          "private/error.rkt")
 
@@ -377,25 +379,31 @@
 ; (written-out-run build ps) : (or/c Run #f)
 ; Returns the Run that `steps` writes out for the number of parsers in
 ; `ps`. If `ps` has more than `written-out` parsers, it returns #f. It
-; expands to a `match` with a case for each number of parsers from 1 to
+; expands to a `case` with a clause for each number of parsers from 1 to
 ; `written-out`. For example, if `written-out` is 2, it expands to
 ;
-;   (match ps
-;     [(list p1) (lambda (in i) (steps in i #f build () (p1)))]
-;     [(list p1 p2) (lambda (in i) (steps in i #f build () (p1 p2)))]
-;     [_ #f])
+;   (case (length ps)
+;     [(1) (apply (lambda (p1)
+;                   (lambda (in i) (steps in i #f build () (p1))))
+;                 ps)]
+;     [(2) (apply (lambda (p1 p2)
+;                   (lambda (in i) (steps in i #f build () (p1 p2))))
+;                 ps)]
+;     [else #f])
 (define-syntax (written-out-run stx)
   (syntax-case stx ()
     [(_ build ps)
-     (with-syntax ([((p ...) ...)
+     (with-syntax ([(n ...) (for/list ([n (in-range 1 (add1 written-out))]) n)]
+                   [((p ...) ...)
                     (for/list ([n (in-range 1 (add1 written-out))])
                       (generate-temporaries (build-list n (lambda (k) 'p))))])
-       #'(match ps
-           [(list p ...)
-            (lambda (in i)
-              (steps in i #f build () (p ...)))]
+       #'(case (length ps)
+           [(n) (apply (lambda (p ...)
+                         (lambda (in i)
+                           (steps in i #f build () (p ...))))
+                       ps)]
            ...
-           [_ #f]))]))
+           [else #f]))]))
 
 ; (steps in i tail build (v ...) (p ...)) : Match
 ; Writes out the body of one of the Runs of `all-of`. It runs each `p`

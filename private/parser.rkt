@@ -19,8 +19,7 @@
          start-or
          may-be-empty)
 
-(require (for-syntax racket/base syntax/parse)
-         "source.rkt")
+(require "source.rkt")
 
 ; -------------------
 ; ----- Parsers -----
@@ -149,19 +148,25 @@
 ; (parser run start name) : Parser
 ; Makes a parser. Its Start is #f, or the given Start, which can be a
 ; thunk. Its name is #f, or the given name. After those, #:trace gives
-; its Trace, and #:expects gives its Labels. It is a macro so that the
+; its Trace, or #:expects gives its Labels. It is a macro so that the
 ; struct is made where the Run is written. There, the Racket compiler
 ; can see through it. If a function makes the struct, citm_catalog.json
 ; parses approximately 30% slower.
-(define-syntax (parser stx)
-  (syntax-parse stx
-    [(_ run:expr
-        (~optional st:expr #:defaults ([st #'#f]))
-        (~optional name:expr #:defaults ([name #'#f]))
-        (~alt (~optional (~seq #:trace trace:expr) #:defaults ([trace #'#f]))
-              (~optional (~seq #:expects expects:expr) #:defaults ([expects #''()])))
-        ...)
-     #'(make-parser run trace expects st name)]))
+(define-syntax parser
+  (syntax-rules ()
+    [(_ run st ... #:trace trace) (parser-of run trace '() st ...)]
+    [(_ run st ... #:expects expects) (parser-of run #f expects st ...)]
+    [(_ run st ...) (parser-of run #f '() st ...)]))
+
+; (parser-of run trace expects) : Parser
+; (parser-of run trace expects start) : Parser
+; (parser-of run trace expects start name) : Parser
+; Makes the struct for `parser`, with #f for a missing Start or name.
+(define-syntax parser-of
+  (syntax-rules ()
+    [(_ run trace expects) (make-parser run trace expects #f #f)]
+    [(_ run trace expects st) (make-parser run trace expects st #f)]
+    [(_ run trace expects st name) (make-parser run trace expects st name)]))
 
 ; Parser Source Natural -> Match
 ; Runs `p` from position `i` of `in`.
