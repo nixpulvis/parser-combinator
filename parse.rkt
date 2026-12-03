@@ -111,15 +111,6 @@
          "private/parser.rkt"
          "private/error.rkt")
 
-; Symbol Any ... -> Void
-; Raises an error for `who` unless each of `ps` is a Parser. So if a
-; grammar uses something that is not a Parser, it fails when it is made,
-; not when it runs.
-(define (check-parsers who . ps)
-  (for ([p (in-list ps)])
-    (unless (parser? p)
-      (raise-argument-error who "parser?" p))))
-
 ; Parser Input -> Value
 ; Returns the Value that `p` produces from all of `x`. If `p` does not
 ; match all of `x`, it raises an error. The error tells what the parse

@@ -65,8 +65,7 @@
   (for ([r (in-list rules)])
     (unless (symbol? (car r))
       (raise-argument-error 'lexer "symbol?" (car r)))
-    (unless (parser? (cdr r))
-      (raise-argument-error 'lexer "parser?" (cdr r))))
+    (check-parsers 'lexer (cdr r)))
   (scanning-lexer (make-scanner (if (string? skip) (skip-chars skip) skip) rules)))
 
 (struct scanning-lexer (scanner)
@@ -201,8 +200,7 @@
 (define (with-lexer lex p)
   (unless (scanning-lexer? lex)
     (raise-argument-error 'with-lexer "lexer?" lex))
-  (unless (parser? p)
-    (raise-argument-error 'with-lexer "parser?" p))
+  (check-parsers 'with-lexer p)
   (let ([scanner (scanning-lexer-scanner lex)])
     (parser
      (lambda (in i)

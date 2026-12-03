@@ -13,6 +13,7 @@
          parser-trace
          parser-expects
          run
+         check-parsers
          (struct-out start)
          start-of
          start-then
@@ -172,6 +173,15 @@
 ; Runs `p` from position `i` of `in`.
 (define (run p in i)
   ((parser-run p) in i))
+
+; Symbol Any ... -> Void
+; Raises an error for `who` unless each of `ps` is a Parser. So if a
+; grammar uses something that is not a Parser, it fails when it is made,
+; not when it runs.
+(define (check-parsers who . ps)
+  (for ([p (in-list ps)])
+    (unless (parser? p)
+      (raise-argument-error who "parser?" p))))
 
 ; ------------------
 ; ----- Starts -----
