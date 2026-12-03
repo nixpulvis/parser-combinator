@@ -9,8 +9,8 @@
          trace-where
          trace-named
          trace-run
+         fail
          run-noting
-         note-failure!
          raise-parse-error
          raise-failure
          line+column)
@@ -161,12 +161,16 @@
                               (failure-expected f)
                               (or (failure-inside f) name))]))))
 
-; A Run that you write with the `positions` module of parse.rkt produces
-; only its Match. The library cannot see how it gets that Match. The
-; Run tells where it found an error in the text with `fail`, and runs
-; other parsers with the `run` of that module. Its Trace runs it over a
-; Source with Notes. So those parsers can tell its Trace what they
-; find.
+; -------------------------------
+; ----- Runs That You Write -----
+; -------------------------------
+
+; The `positions` module of parse.rkt lets you write a Run. The library
+; cannot see how such a Run gets its Match. So the Run tells where it
+; found an error in the text with `fail`. It runs other parsers with
+; `run-noting`, which the module exports as `run`. While the Run is
+; traced, its Trace runs it over a Source with Notes. So those parsers
+; can tell its Trace what they find.
 
 ; A Notes is a (boxof Failure)
 ; the Failure that got furthest of those recorded while one Run that you
@@ -192,22 +196,46 @@
   (let ([notes (source-notes in)])
     (set-box! notes (further (unbox notes) f))))
 
-; Source Natural -> Void
-; Records that a Run that you write failed at position `i` of `in`, for
-; `fail`. It does nothing unless that Run is traced at that time.
-(define (note-failure! in i)
-  (when (source-notes in)
-    (note! in (failure i in '() #f))))
+; Input Natural -> 'error
+; The `fail` of the `positions` module. Fails at position `i` of `in`.
+; So if the parse fails and gets no further than `i`, the error shows
+; that position. It records the Failure only while a Run that you write
+; is traced. At other times, and for a String, it only returns 'error.
+(define (fail in i)
+  (unless (input? in)
+    (raise-argument-error 'fail "input?" 0 in i))
+  (check-position 'fail in i 1 in i)
+  (when (and (source? in) (source-notes in))
+    (note! in (failure i in '() #f)))
+  'error)
 
-; Parser Source Natural -> Match
-; Runs `p` from position `i` of `in`, for a Run that you write. While
-; that Run is traced, it traces `p` and records its Failure.
+; Parser Input Natural -> Match
+; The `run` of the `positions` module. Runs `p` from position `i` of
+; `in`, as the `run` of parser.rkt does. It also makes sure that its
+; arguments are correct, and it takes any Input, not only a Source. So
+; you can try a Run on a String directly. While a Run that you write is
+; traced, it traces `p` and records its Failure.
 (define (run-noting p in i)
-  (if (source-notes in)
-      (let-values ([(m f) (trace p in i)])
-        (note! in f)
-        m)
-      (run p in i)))
+  (unless (parser? p)
+    (raise-argument-error 'run "parser?" 0 p in i))
+  (let ([src (->source 'run in)])
+    (check-position 'run src i 2 p in i)
+    (if (source-notes src)
+        (let-values ([(m f) (trace p src i)])
+          (note! src f)
+          m)
+        (run p src i))))
+
+; Symbol Input Any Natural Any ... -> Void
+; Raises an error for `who` unless `i`, which is argument `n` of
+; `args`, is a position in the text of `in`, or the position after
+; its end.
+(define (check-position who in i n . args)
+  (unless (exact-nonnegative-integer? i)
+    (apply raise-argument-error who "exact-nonnegative-integer?" n args))
+  (let ([s (input-text in)])
+    (unless (<= i (string-length s))
+      (raise-range-error who "input" "" i s 0 (string-length s)))))
 
 ; ----------------------------
 ; ----- Raising an Error -----

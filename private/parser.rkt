@@ -26,10 +26,13 @@
 ; ----- Parsers -----
 ; -------------------
 
-; This part has what the library knows about a parser. The `positions`
-; module of parse.rkt shares its Run with grammars. Its Trace, what it
-; expects, and its Start stay in the library. A grammar never writes
-; them. Each combinator makes its own from its parts.
+; This part has what a parser is: its Result, its Match, the parser
+; struct, and its Start. The combinators in parse.rkt and lex.rkt make
+; their parsers from these. This part has no combinators. A parser keeps
+; its Trace and what it expects, but error.rkt defines and uses them.
+; The `positions` module of parse.rkt gives the Run of a parser to a
+; grammar. The Trace, what a parser expects, and its Start stay inside
+; the library.
 
 ; A Result is one of:
 ; - 'error

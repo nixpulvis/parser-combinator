@@ -43,31 +43,44 @@
 ; - `sep*` and `sep+` produce the list of the Values of their parser,
 ;   without the Values of the separators
 
-; The library has four parts. This part has the combinators. The other
-; three parts are for the combinators to use:
-; - private/source.rkt has Inputs, and the Tokens that a lexer finds in one
-; - private/parser.rkt has Parsers, their Matches, and their Starts
-; - private/error.rkt has Traces, which tell why a parse failed
+; The library has four parts. Each part uses only the parts above it:
+; - private/source.rkt has Inputs: what a parser reads, and the Tokens
+;   that a lexer finds in it.
+; - private/parser.rkt has Parsers: what a parser is, and the Matches
+;   and Starts that the combinators make for their parsers. It has no
+;   combinators.
+; - private/error.rkt has Failures: the Traces that explain a failed
+;   parse, the error that `parse` raises, and the `fail` and `run` that
+;   a Run that you write uses.
+; - parse.rkt, this part, is the public library: `parse`,
+;   `define-parser`, the combinators, and the `positions` module.
+; lex.rkt and json.rkt use all four parts.
+;
 ; Each combinator below gives its parser a Run, which matches. A Run
 ; cannot tell why it fails. So the combinator also gives the parser a
 ; Trace, or a list of what it expects. If it gives only that list, the
 ; parser fails at the position where it was run.
 
-; These parsers match from a position in their input. They do not match
-; from the start of a copy of the rest of the input. The combinators
-; below work this way. A parser that you write with these works with the
-; combinators and does not copy the input. To use them, require
-; (submod parser-combinator/parse positions).
+; The API for a parser with a Run that you write. To use it, require
+; (submod parser-combinator/parse positions). These parsers match from a
+; position in their input, as the combinators below do. So they work
+; with the combinators and do not copy the input.
+;
+; The library has its own `parser` and `run`, which are faster and do
+; less. This module gives you other versions with the same names. Its
+; `parser` gives the parser a Trace for a Run that you write. Its `run`
+; is `run-noting` from error.rkt, which also makes sure that its
+; arguments are correct and records Failures.
 (module positions racket/base
   (provide (struct-out result)
            (struct-out matched)
            parser
            parser?
-           (rename-out [run-input run])
            input-text
-           fail)
+           fail
+           (rename-out [run-noting run]))
 
-  (require "private/source.rkt"
+  (require (only-in "private/source.rkt" input-text)
            (rename-in "private/parser.rkt" [parser parser-with-start])
            "private/error.rkt")
 
@@ -90,45 +103,7 @@
          (parser-with-start r #:trace (lambda (in i) (trace-run #f r in i))))]
       [(_ run name)
        (let ([r run] [n name])
-         (parser-with-start r #f n #:trace (lambda (in i) (trace-run n r in i))))]))
-
-  ; Input Natural -> 'error
-  ; Fails at position `i` of `in`. So if the parse fails and gets no
-  ; further than `i`, the error shows that position. It only produces
-  ; 'error. The exception is when the failed parse is explained, and a
-  ; String input has no place to record the failure.
-  (define (fail in i)
-    (unless (input? in)
-      (raise-argument-error 'fail "input?" 0 in i))
-    (check-position 'fail in i 1 in i)
-    (when (source? in)
-      (note-failure! in i))
-    'error)
-
-  ; Symbol Input Any Natural Any ... -> Void
-  ; Raises an error for `who` unless `i`, which is argument `n` of
-  ; `args`, is a position in the text of `in`, or the position after
-  ; its end.
-  (define (check-position who in i n . args)
-    (unless (exact-nonnegative-integer? i)
-      (apply raise-argument-error who "exact-nonnegative-integer?" n args))
-    (let ([s (input-text in)])
-      (unless (<= i (string-length s))
-        (raise-range-error who "input" "" i s 0 (string-length s)))))
-
-  ; Parser Input Natural -> Match
-  ; Runs `p` from position `i` of `in`, as the `run` of the library
-  ; does. But it also makes sure that its arguments are correct, and it
-  ; takes any Input, not only a Source. So you can try a Run on text
-  ; directly. It runs over a Source with no change. So while a Run
-  ; that gives its own Source to it is explained, what `p` finds is
-  ; recorded.
-  (define (run-input p in i)
-    (unless (parser? p)
-      (raise-argument-error 'run "parser?" 0 p in i))
-    (let ([src (->source 'run in)])
-      (check-position 'run src i 2 p in i)
-      (run-noting p src i))))
+         (parser-with-start r #f n #:trace (lambda (in i) (trace-run n r in i))))])))
 
 (require "private/source.rkt"
          "private/parser.rkt"
