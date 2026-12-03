@@ -109,11 +109,11 @@
 
 ; Parser
 ; The value is the exact number the text names: the integer and fraction
-; digits as one integer, scaled by a power of 10. Building it takes time
-; and memory in proportion to the scale, so a short text like
-; 1e1000000000 could run out of memory. Beyond `exact-scale`, the value
-; is the nearest float instead, as `string->jsexpr` would give, which
-; RFC 8259 section 6 allows.
+; digits as one integer, scaled by a power of 10. Building that power
+; exactly takes time and memory in proportion to the scale, so without a
+; cap a short text like 1e1000000000 could run out of memory. Beyond
+; `exact-scale`, the value is the nearest float instead, as
+; `string->jsexpr` would give, which RFC 8259 section 6 allows.
 (define-parser NUMBER
   (pmap (lambda (sign int frac exponent)
           (let ([digits (string-append int frac)]
