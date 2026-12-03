@@ -1,7 +1,7 @@
 # parser-combinator
 
-Simple Racket parser library, with lexers, and default (tested) JSON
-implementation.
+A Racket library of parser combinators. It also has lexers and a tested JSON
+parser.
 
 Read the [documentation](https://nixpulvis.com/parser-combinator/).
 
@@ -27,8 +27,7 @@ raco pkg install parser-combinator
 ```
 
 The [Quick Start](https://nixpulvis.com/parser-combinator/quick.html) has a
-longer example. Otherwise, you can read the JSON parser's implementation as
-well.
+longer example. The source of the JSON parser is a larger example.
 
 ## Lexer Usage
 
@@ -52,8 +51,9 @@ well.
 ;=> (list (token 'integer 1 0 1) (token 'plus "+" 2 3) (token 'integer 2 4 5))
 ```
 
-The lexer skips the spaces between tokens, so the grammar over them never
-mentions them, and `with-lexer` puts the two together into a parser of text.
+The lexer skips the spaces between tokens, so the grammar over the tokens never
+mentions spaces. `with-lexer` puts the lexer and the grammar together into one
+parser of text.
 
 ## JSON Usage
 
@@ -71,15 +71,16 @@ mentions them, and `with-lexer` puts the two together into a parser of text.
 
 ## Docs
 
-Building the manual requires `scribble-lib` (provides `raco scribble`) and
-`racket-doc` (the Racket docs the manual links into). Both ship with the full
-Racket distribution. On a minimal install, install them first.
+To build the manual, you need `scribble-lib`, which provides `raco scribble`.
+You also need `racket-doc`, which has the Racket docs that the manual links to.
+The full Racket distribution includes both. If you have a minimal install,
+install them first:
 
 ```sh
 raco pkg install --auto --skip-installed scribble-lib racket-doc
 ```
 
-Build the manual into `_site/`.
+Then build the manual into `_site/`:
 
 ```sh
 scripts/doc.sh
@@ -87,41 +88,44 @@ scripts/doc.sh
 
 ## Tests
 
-The tests require `compiler-lib` (provides `raco test`) and `rackunit-lib`.
-Both ship with the full Racket distribution. On a minimal install (e.g.
-Homebrew's `minimal-racket`), install them first.
+To run the tests, you need `compiler-lib`, which provides `raco test`, and
+`rackunit-lib`. The full Racket distribution includes both. If you have a
+minimal install, for example `minimal-racket` from Homebrew, install them first:
 
 ```sh
 raco pkg install --auto --skip-installed compiler-lib rackunit-lib
 ```
 
-Run all of the tests.
+Then run all of the tests:
 
 ```sh
 raco test tests
 ```
 
-The JSON tests also parse the real-world JSON files in `tests/fixtures`, and
-check that `string->json` agrees with Racket's own parser, `string->jsexpr`.
-They're `canada.json` (GeoJSON, mostly numbers), `citm_catalog.json` (objects
-and short strings), and `twitter.json` (non-ASCII text), from
+The JSON tests also parse three real JSON files in `tests/fixtures`. They make
+sure that `string->json` gives the same result as `string->jsexpr`, the JSON
+parser of Racket. The files come from
 [nativejson-benchmark](https://github.com/miloyip/nativejson-benchmark), under
-its MIT license in `tests/fixtures/LICENSE`.
+its MIT license in `tests/fixtures/LICENSE`:
+
+- `canada.json`: GeoJSON, mostly numbers
+- `citm_catalog.json`: objects and short strings
+- `twitter.json`: text outside ASCII
 
 ## Benchmarks
 
-`scripts/bench.rkt` times `string->json`, at git refs against each other and
-against Racket's own parser. It requires the
-[`benchmark`](https://pkgs.racket-lang.org/package/benchmark) package, which
-isn't a dependency of this package. The comment at the top of the script
-documents its options.
+`scripts/bench.rkt` measures the time that `string->json` takes at git refs. It
+compares the refs with each other and with the JSON parser of Racket. It
+requires the [`benchmark`](https://pkgs.racket-lang.org/package/benchmark)
+package, which this package does not depend on. The comment at the top of the
+script describes its options.
 
 ```sh
 raco pkg install --auto --skip-installed benchmark
 scripts/bench.rkt
 ```
 
-On `master` as of 2026-11-28, against Racket's parser.
+This plot compares `master` on 2026-11-28 with the JSON parser of Racket:
 
 ```sh
 scripts/bench.rkt --racket --vs racket --plot assets/bench-racket-2026-11-28.svg
