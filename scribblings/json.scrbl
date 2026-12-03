@@ -5,8 +5,7 @@
                      racket/contract/base
                      parser-combinator/parse
                      parser-combinator/json
-                     (submod parser-combinator/json tokens)
-                     (only-in parser-combinator/lex with-lexer lexer? tok)))
+                     (only-in parser-combinator/lex with-lexer lexer? tok tokens)))
 
 @(define Value @tech{Value})
 @(define JSON @tech{JSON})
@@ -56,7 +55,7 @@ in an object, the last value wins. The order of the names is not kept.
  parses @racket[str] as a JSON value. It ignores whitespace around the value.
  If @racket[str] is not valid JSON, it raises @racket[exn:fail]. The message
  tells where it stopped and what it found there. It is the same as
- @racket[(parse VALUE (json-lexer str))].
+ @racket[(parse VALUE str)].
 
 @examples[#:eval json-eval
 (string->json "[]")
@@ -77,20 +76,14 @@ in an object, the last value wins. The order of the names is not kept.
 @; -----------------------------------------------------------------------------
 @section[#:tag "json-grammar"]{Grammar}
 
-This library parses JSON in two stages. First, @racket[json-lexer] splits the
-text into tokens and drops the whitespace between them. A token is one unit of
-text, for example a number, a string, or a comma. Then a grammar parses the
-tokens.
-
 The parsers @racket[VALUE], @racket[ARRAY], @racket[OBJECT], and @racket[PAIR]
-are that grammar with the lexer in it. So you can use them directly on a
-string. You can also use them as part of a larger grammar of your own.
+match JSON text. You can give them to @racket[parse], or use them as part of a
+grammar of your own.
 
-Be careful with whitespace. The lexer skips whitespace before a token, but never
-after a token. So a value consumes the whitespace before it. It does not
-consume the whitespace after it. The grammar around the value must match that
-whitespace. The end of the input is the one exception. There, @racket[parse]
-lets whitespace stay after a value.
+Each of these parsers skips the whitespace before a value and between its parts.
+But it does not consume the whitespace after a value. So in your own grammar,
+the parser after a value must match that whitespace. The end of the text is the
+one exception. There, @racket[parse] permits whitespace after a value.
 
 @examples[#:eval json-eval
 (code:comment "whitespace around the full text is permitted")
@@ -101,27 +94,6 @@ lets whitespace stay after a value.
 (eval:error (parse (seq (lit "x=") VALUE (lit ";")) "x= [1, 2] ;"))
 ]
 
-But @racket[NUMBER] and @racket[STRING] are different. They are the rules of
-the lexer for those two tokens. So they parse characters and do not skip
-whitespace.
-
-@defthing[json-lexer #,Lexer]{
- is the @Lexer for JSON. If you apply it to a string, it makes an @tech{Input}
- of JSON tokens. The grammar in @secref["json-tokens"] needs this @tech{Input}.
- Before each token, it skips the whitespace that JSON permits, that is,
- @racket[#\space], @racket[#\tab], @racket[#\newline], and @racket[#\return].
-
- The names of the tokens are the names in RFC 8259: @racket['begin-array]
- and @racket['end-array] for @tt["["] and @tt["]"], @racket['begin-object] and
- @racket['end-object] for @tt["{"] and @tt["}"], @racket['value-separator] for
- @tt[","], @racket['name-separator] for @tt[":"], and @racket['null],
- @racket['true], @racket['false], @racket['number], and @racket['string] for
- the values.
-
-@examples[#:eval json-eval
-(parse VALUE (json-lexer "  null "))
-]}
-
 @defthing[VALUE #,Parser]{
  matches any JSON value. It produces @racket[(quote null)], @racket[#t], or
  @racket[#f] for @tt{null}, @tt{true}, and @tt{false}, or what @racket[NUMBER],
@@ -131,6 +103,71 @@ whitespace.
 (parse VALUE "[1, true]")
 (eval:error (parse VALUE "[1 2]"))
 ]}
+
+@defthing[ARRAY #,Parser]{
+ matches a JSON array, that is, zero or more @racket[VALUE]s between brackets,
+ with commas between them. It produces the list of values, in order.
+
+@examples[#:eval json-eval
+(parse ARRAY "[true, false]")
+]}
+
+@defthing[OBJECT #,Parser]{
+ matches a JSON object, that is, zero or more @racket[PAIR]s between braces,
+ with commas between them. It produces an immutable @racket[hasheq] from the
+ name of each @racket[PAIR] to its value.
+
+@examples[#:eval json-eval
+(parse OBJECT "{}")
+(code:comment "{\"a\": 1, \"b\": 2}")
+(parse OBJECT "{\"a\": 1, \"b\": 2}")
+]}
+
+@defthing[PAIR #,Parser]{
+ matches one name and value in a JSON object, for example @tt{"name": true}.
+ It produces a pair of the name, as a symbol, and the value that @racket[VALUE]
+ produces.
+
+@examples[#:eval json-eval
+(code:comment "\"a\": true")
+(parse PAIR "\"a\": true")
+]}
+
+@; -----------------------------------------------------------------------------
+@section[#:tag "json-lexer"]{Lexer}
+
+The parsers in @secref["json-grammar"] parse JSON in two stages. First,
+@racket[json-lexer] splits the text into tokens and drops the whitespace between
+them. A token is one unit of text, for example a number, a string, or a comma.
+Then a grammar parses the tokens. You do not need the lexer to parse JSON. Use it
+with @racket[tok] to write your own grammar over JSON tokens. See @secref["lex"]
+for more about lexers.
+
+@defthing[json-lexer #,Lexer]{
+ is the @Lexer for JSON. Before each token, it skips the whitespace that JSON
+ permits, that is, @racket[#\space], @racket[#\tab], @racket[#\newline], and
+ @racket[#\return].
+
+ The kinds of the tokens are the names in RFC 8259: @racket['begin-array]
+ and @racket['end-array] for @tt["["] and @tt["]"], @racket['begin-object] and
+ @racket['end-object] for @tt["{"] and @tt["}"], @racket['value-separator] for
+ @tt[","], @racket['name-separator] for @tt[":"], and @racket['null],
+ @racket['true], @racket['false], @racket['number], and @racket['string] for
+ the values. The value of a @racket['number] token is what @racket[NUMBER]
+ produces. The value of a @racket['string] token is what @racket[STRING]
+ produces.
+
+@examples[#:eval json-eval
+(tokens json-lexer "[1, null]")
+(define NUMBERS
+  (with-lexer json-lexer
+    (sep+ (tok 'number) (tok 'value-separator))))
+(parse NUMBERS " 1, 2.5, 3")
+]}
+
+@racket[NUMBER] and @racket[STRING] are the rules of @racket[json-lexer] for
+numbers and strings. They parse characters, not tokens. So they do not skip
+whitespace.
 
 @defthing[NUMBER #,Parser]{
  matches a JSON number. A JSON number has these parts, in this order:
@@ -186,58 +223,3 @@ whitespace.
 (code:comment "\"a b\" with a raw tab, which JSON does not permit")
 (eval:error (parse STRING "\"a\tb\""))
 ]}
-
-@defthing[ARRAY #,Parser]{
- matches a JSON array, that is, zero or more @racket[VALUE]s between brackets,
- with commas between them. It produces the list of values, in order.
-
-@examples[#:eval json-eval
-(parse ARRAY "[true, false]")
-]}
-
-@defthing[OBJECT #,Parser]{
- matches a JSON object, that is, zero or more @racket[PAIR]s between braces,
- with commas between them. It produces an immutable @racket[hasheq] from the
- name of each @racket[PAIR] to its value.
-
-@examples[#:eval json-eval
-(parse OBJECT "{}")
-(code:comment "{\"a\": 1, \"b\": 2}")
-(parse OBJECT "{\"a\": 1, \"b\": 2}")
-]}
-
-@defthing[PAIR #,Parser]{
- matches one name and value in a JSON object, for example @tt{"name": true}.
- It produces a pair of the name, as a symbol, and the value that @racket[VALUE]
- produces.
-
-@examples[#:eval json-eval
-(code:comment "\"a\": true")
-(parse PAIR "\"a\": true")
-]}
-
-@; -----------------------------------------------------------------------------
-@section[#:tag "json-tokens"]{Grammar over Tokens}
-
-@defmodule[(submod parser-combinator/json tokens) #:packages ("parser-combinator")]
-
-This is the JSON grammar alone, without the lexer in it. These parsers match
-tokens with @racket[tok], not characters. So they never see whitespace. They
-need an @tech{Input} that @racket[json-lexer] makes. Another lexer also works
-if it makes the same kinds of token, for example one that also skips comments.
-A kind is the symbol that names the type of a token.
-
-The parsers in @secref["json-grammar"] are these parsers with the lexer added.
-For example, @racket[VALUE] is @racket[(with-lexer json-lexer JSON-VALUE)].
-
-@defthing[JSON-VALUE #,Parser]{
- matches what @racket[VALUE] does, over tokens.}
-
-@defthing[JSON-ARRAY #,Parser]{
- matches what @racket[ARRAY] does, over tokens.}
-
-@defthing[JSON-OBJECT #,Parser]{
- matches what @racket[OBJECT] does, over tokens.}
-
-@defthing[JSON-PAIR #,Parser]{
- matches what @racket[PAIR] does, over tokens.}

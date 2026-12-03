@@ -5,7 +5,7 @@
 (require "../parse.rkt")
 (require (only-in "../lex.rkt" tokens token))
 (require "../json.rkt")
-(require (submod "../json.rkt" tokens))
+(require (prefix-in grammar: (submod "../json.rkt" grammar)))
 (require (only-in "../private/parser.rkt" start-of start-chars start-empty?))
 
 ; STRING tests
@@ -231,20 +231,20 @@
            (λ () (parse VALUE "  ")))
 ; Lookahead past a token that was lexed does not count. The 2 is a
 ; number, and no token begins with the dot.
-(check-exn #rx"unexpected text \".e5]\" at line 1, column 6\n  expected: value-separator or end-array\n  in: JSON-ARRAY$"
+(check-exn #rx"unexpected text \".e5]\" at line 1, column 6\n  expected: value-separator or end-array\n  in: ARRAY$"
            (λ () (string->json "[1, 2.e5]")))
-(check-exn #rx"unexpected number at line 1, column 4\n  expected: value-separator or end-array\n  in: JSON-ARRAY$"
+(check-exn #rx"unexpected number at line 1, column 4\n  expected: value-separator or end-array\n  in: ARRAY$"
            (λ () (string->json "[1 2.]")))
 ; It says what it expected there: the kind of a token, or a named parser
 ; that can begin there, not what is in it. It also names the innermost
 ; named parser that the parse was inside at that point.
-(check-exn #rx"unexpected end of input at line 1, column 2\n  expected: JSON-VALUE or end-array\n  in: JSON-ARRAY$"
+(check-exn #rx"unexpected end of input at line 1, column 2\n  expected: VALUE or end-array\n  in: ARRAY$"
            (λ () (string->json "[")))
-(check-exn #rx"unexpected number at line 1, column 6\n  expected: name-separator\n  in: JSON-PAIR$"
+(check-exn #rx"unexpected number at line 1, column 6\n  expected: name-separator\n  in: PAIR$"
            (λ () (string->json "{\"a\" 1}")))
 (check-exn #rx"unexpected text \"}\" at line 1, column 10\n  lexing: null$"
            (λ () (string->json "{\"a\": nul}")))
-(check-exn #rx"unexpected begin-object at line 1, column 17\n  expected: JSON-PAIR\n  in: JSON-OBJECT$"
+(check-exn #rx"unexpected begin-object at line 1, column 17\n  expected: PAIR\n  in: OBJECT$"
            (λ () (string->json "{\"a\": {\"b\": 1}, {\"c\": 1}}")))
 (check-exn #rx"^tokens: unexpected text \"x\\\\\"\" at line 1, column 5\n  lexing: string$"
            (λ () (tokens json-lexer "\"ab\\x\"")))
@@ -255,7 +255,7 @@
 
 ; Start tests
 ; Each kind of value begins with its own kind of Token, and each Token
-; begins with its own characters. So the alt of JSON-VALUE runs only one
+; begins with its own characters. So the alt of grammar:VALUE runs only one
 ; of them, and so does the lexer. A grammar change that loses a Start
 ; turns that off but does not change what parses. So these tests check
 ; the Starts.
@@ -269,11 +269,11 @@
   (let ([st (start-of p)])
     (and st (list (sort (remove-duplicates (start-chars st)) symbol<?)
                   (start-empty? st)))))
-(check-equal? (start-kinds JSON-VALUE)
+(check-equal? (start-kinds grammar:VALUE)
               (list '(begin-array begin-object false null number string true) #f))
-(check-equal? (start-kinds JSON-ARRAY) (list '(begin-array) #f))
-(check-equal? (start-kinds JSON-OBJECT) (list '(begin-object) #f))
-(check-equal? (start-kinds JSON-PAIR) (list '(string) #f))
+(check-equal? (start-kinds grammar:ARRAY) (list '(begin-array) #f))
+(check-equal? (start-kinds grammar:OBJECT) (list '(begin-object) #f))
+(check-equal? (start-kinds grammar:PAIR) (list '(string) #f))
 (check-equal? (start-string NUMBER) (list "-0123456789" #f))
 (check-equal? (start-string STRING) (list "\"" #f))
 

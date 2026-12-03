@@ -51,5 +51,6 @@
   (make-doc-eval 'parser-combinator/parse
                  '(submod parser-combinator/parse positions)))
 (define quick-eval (make-doc-eval))
-(define json-eval (make-doc-eval 'parser-combinator/parse 'parser-combinator/json))
+(define json-eval
+  (make-doc-eval 'parser-combinator/parse 'parser-combinator/lex 'parser-combinator/json))
 (define lex-eval (make-doc-eval 'parser-combinator/parse 'parser-combinator/lex))

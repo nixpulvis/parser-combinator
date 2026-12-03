@@ -3,7 +3,7 @@
          "../parse.rkt"
          "../lex.rkt"
          "../json.rkt"
-         (submod "../json.rkt" tokens)
+         (prefix-in grammar: (submod "../json.rkt" grammar))
          "../private/parser.rkt"
          (only-in "../private/source.rkt" input-text)
          (only-in "../private/error.rkt" line+column)
@@ -93,7 +93,7 @@
          ['false (pmap (const #f) (lit "false"))]
          ['number NUMBER]
          ['string STRING]))
-(check-equal? (parse JSON-VALUE (jsonc-lexer "// a list\n[1, // one\n 2]\n// done"))
+(check-equal? (parse grammar:VALUE (jsonc-lexer "// a list\n[1, // one\n 2]\n// done"))
               '(1 2))
 
 ; If the skip is a String, a lexer skips its characters, ASCII or not.
@@ -145,7 +145,7 @@
 (check-equal? (parse (seq (tok 'ident) AT-RUN (tok 'ident)) (ident-lexer "a@b"))
               '("a" "@" "b"))
 ; If a grammar over Tokens gets a string, it raises an error.
-(check-exn #rx"^tok: input was not made by a lexer$" (λ () (parse JSON-VALUE "null")))
+(check-exn #rx"^tok: input was not made by a lexer$" (λ () (parse grammar:VALUE "null")))
 (check-exn #rx"^tok: input was not made by a lexer$" (λ () ((tok 'ident) "a")))
 ; A lexer is a value that `lexer` made. Anything else is caught when it
 ; is used.
@@ -155,7 +155,7 @@
 ; with-lexer goes the other way: a grammar over characters uses a
 ; grammar over Tokens for part of its text.
 (define SETTING
-  (seq (span "abcdefghijklmnopqrstuvwxyz") (lit "=") (with-lexer json-lexer JSON-VALUE)))
+  (seq (span "abcdefghijklmnopqrstuvwxyz") (lit "=") (with-lexer json-lexer grammar:VALUE)))
 (check-equal? (parse SETTING "a=[1, {\"b\" : null} ]") '("a" "=" (1 #hasheq((b . null)))))
 (check-exn exn:fail? (λ () (parse SETTING "a =[1]")))
 ; What its lexer skips belongs to the Token after it. So the whitespace
@@ -165,7 +165,7 @@
            (λ () (parse (seq SETTING (lit ";")) "a=[1] ;")))
 ; If the grammar around it fails at that whitespace, the error says what
 ; is there. It does not skip it as the lexer does to say what follows.
-(define LIST (with-lexer json-lexer (sep+ JSON-VALUE (tok 'value-separator))))
+(define LIST (with-lexer json-lexer (sep+ grammar:VALUE (tok 'value-separator))))
 (check-exn #rx"^parse: unexpected text \" ;\" at line 1, column 7\n"
            (λ () (parse (seq (lit "a=") LIST (lit ";")) "a=1, 2 ;")))
 ; This is also true for whitespace before the end of the text. So a
@@ -206,7 +206,7 @@
 (check-exn #rx"unexpected number at line 1, column 6"
            (λ () (parse SETTING "a=[1 2]")))
 ; Also, a grammar over Tokens can use the Tokens of another lexer.
-(check-equal? (parse (seq (tok 'ident) (with-lexer json-lexer JSON-VALUE)) (ident-lexer "x [1, 2]"))
+(check-equal? (parse (seq (tok 'ident) (with-lexer json-lexer grammar:VALUE)) (ident-lexer "x [1, 2]"))
               '("x" (1 2)))
 ; The JSON VALUE brings json-lexer with it, so it works in any grammar.
 (check-equal? (parse (seq (lit "a=") VALUE (lit ";")) "a= [1];") '("a=" (1) ";"))

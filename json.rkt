@@ -45,64 +45,74 @@
 ; -------------------------------------
 
 ; JSON parsing has two stages. First, `json-lexer` (the lexer at the end
-; of this file) splits the text into Tokens. Then the grammar below
-; parses the Tokens. Only the lexer knows about whitespace, so the
-; grammar never mentions it.
+; of this file) splits the text into Tokens. Then the grammar in the
+; `grammar` submodule parses the Tokens. Only the lexer knows about
+; whitespace, so the grammar never mentions it.
 ;
 ; VALUE, ARRAY, OBJECT and PAIR are that grammar, each with `json-lexer`
 ; around it. So each one takes a String or the Source that `json-lexer`
 ; makes. Each one also works in any other grammar, over characters or
 ; over the Tokens of another lexer. Like any Token, the first Token takes
 ; the whitespace before it. The whitespace after the last Token goes to
-; the parser after it. For `parse`, that can be the end of the text. The
-; `tokens` submodule provides the grammar itself, over JSON Tokens only.
+; the parser after it. For `parse`, that can be the end of the text.
+;
+; The parsers of the grammar have the same names as the parsers that
+; this module provides. A parse error names the parsers that the parse
+; was in. So the error uses only the names that the manual documents.
+; The submodule is not part of the public API. Outside this module, only
+; the tests use it.
 
-(define-parser VALUE (with-lexer json-lexer JSON-VALUE))
-(define-parser ARRAY (with-lexer json-lexer JSON-ARRAY))
-(define-parser OBJECT (with-lexer json-lexer JSON-OBJECT))
-(define-parser PAIR (with-lexer json-lexer JSON-PAIR))
+(module grammar racket/base
+  (require "parse.rkt"
+           "lex.rkt")
 
-(module+ tokens
-  (provide JSON-VALUE
-           JSON-ARRAY
-           JSON-OBJECT
-           JSON-PAIR))
+  (provide VALUE
+           ARRAY
+           OBJECT
+           PAIR)
 
-; Parser
-; Each kind of value begins with its own kind of Token. So `alt` runs
-; only the parser for the kind of the next Token. It does not try each
-; parser in turn.
-(define-parser JSON-VALUE
-  (alt (tok 'null)
-       (tok 'true)
-       (tok 'false)
-       (tok 'number)
-       (tok 'string)
-       JSON-ARRAY
-       JSON-OBJECT))
+  ; Parser
+  ; Each kind of value begins with its own kind of Token. So `alt` runs
+  ; only the parser for the kind of the next Token. It does not try each
+  ; parser in turn.
+  (define-parser VALUE
+    (alt (tok 'null)
+         (tok 'true)
+         (tok 'false)
+         (tok 'number)
+         (tok 'string)
+         ARRAY
+         OBJECT))
 
-; Parser
-(define-parser JSON-ARRAY
-  (unwrap (tok 'begin-array)
-          (sep* JSON-VALUE (tok 'value-separator))
-          (tok 'end-array)))
+  ; Parser
+  (define-parser ARRAY
+    (unwrap (tok 'begin-array)
+            (sep* VALUE (tok 'value-separator))
+            (tok 'end-array)))
 
-; Parser
-(define-parser JSON-OBJECT
-  (pmap (lambda (open pairs close)
-          (for/hasheq ([pair (in-list pairs)])
-            (values (car pair) (cdr pair))))
-        (tok 'begin-object)
-        (sep* JSON-PAIR (tok 'value-separator))
-        (tok 'end-object)))
+  ; Parser
+  (define-parser OBJECT
+    (pmap (lambda (open pairs close)
+            (for/hasheq ([pair (in-list pairs)])
+              (values (car pair) (cdr pair))))
+          (tok 'begin-object)
+          (sep* PAIR (tok 'value-separator))
+          (tok 'end-object)))
 
-; Parser
-(define-parser JSON-PAIR
-  (pmap (lambda (name separator value)
-          (cons (string->symbol name) value))
-        (tok 'string)
-        (tok 'name-separator)
-        JSON-VALUE))
+  ; Parser
+  (define-parser PAIR
+    (pmap (lambda (name separator value)
+            (cons (string->symbol name) value))
+          (tok 'string)
+          (tok 'name-separator)
+          VALUE)))
+
+(require (prefix-in grammar: (submod "." grammar)))
+
+(define-parser VALUE (with-lexer json-lexer grammar:VALUE))
+(define-parser ARRAY (with-lexer json-lexer grammar:ARRAY))
+(define-parser OBJECT (with-lexer json-lexer grammar:OBJECT))
+(define-parser PAIR (with-lexer json-lexer grammar:PAIR))
 
 ; -------------------------------
 ; ----- Numbers and Strings -----
